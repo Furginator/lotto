@@ -1,3 +1,5 @@
+DROP VIEW IF EXISTS review;
+
 CREATE VIEW IF NOT EXISTS review AS
 
 SELECT x.draw_date, x.drawing,

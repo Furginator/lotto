@@ -1,3 +1,5 @@
+DROP VIEW IF EXISTS pb_draws;
+
 CREATE VIEW IF NOT EXISTS pb_draws AS
 
 WITH balls AS (
