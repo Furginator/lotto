@@ -32,4 +32,4 @@ SELECT
 	CAST(substr("double_play_winning_numbers", 16, 2) AS INTEGER) AS pb,
 	NULL AS multiplier
 FROM stg_ny_pb
-WHERE "double_play_winning_numbers" IS NOT NULL
+WHERE "double_play_winning_numbers" IS NOT NULL;
