@@ -8,7 +8,7 @@ In loving memory of Patricia Furuglyas
 import urllib.request
 from pathlib import Path
 
-from db import connect, load_file
+from db import connect, load_file, run_sql_file
 
 # Data sources: (game, file name, url, header_row)
 SOURCES = [
@@ -17,6 +17,19 @@ SOURCES = [
     ("powerball", "ny_pb.csv", "https://data.ny.gov/api/v3/views/d6yy-54nr/export.csv?accessType=DOWNLOAD", 0),
     ("powerball", "tx_pb.csv", "https://www.texaslottery.com/export/sites/lottery/Games/Powerball/Winning_Numbers/powerball.csv", None),
 ]
+
+
+# SQL files, run in this order after staging is loaded
+SQL_FILES = [
+    "cln_pb.sql",         # table designs
+    "verify_order.sql",
+    "tx_transform.sql",   # refill cln_pb from staging
+    "ny_transform.sql",
+    "mo_transform.sql",
+    "flag_errors.sql",    # views
+    "pb_draws.sql",
+]
+
 
 # Constants
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -27,11 +40,13 @@ DB_PATH = SQL_DIR / "lotto.db"
 CLEANED_COLUMNS = ["draw_date", "drawing", "ball_order", "n1", "n2", "n3", "n4", "n5", "pb", "multiplier"] # n1-n5 = main numbers, pb = Powerball
 USER_AGENT = "lotto-research-script/1.0"
 
+
 # Functions
 def ensure_dir(path: Path) -> Path:
     """Create the folder if it doesn't exist and return it."""
     path.mkdir(parents=True, exist_ok=True)
     return path
+
 
 def download(url: str, dest: Path) -> Path:
     """Download the file at url and save it to dest. Return dest."""
@@ -39,6 +54,7 @@ def download(url: str, dest: Path) -> Path:
     with urllib.request.urlopen(request, timeout=60) as response:
         dest.write_bytes(response.read())
     return dest
+
 
 # Entry point
 if __name__ == "__main__":
@@ -53,6 +69,11 @@ if __name__ == "__main__":
         folder = ensure_dir(RAW_DIR / game)
         file_path = download(url, folder / file_name)
         print(load_file(conn, file_path, header_row))
+
+    # build the clean tables and views
+    for name in SQL_FILES:
+        run_sql_file(conn, SQL_DIR / name)
+        print(name)
 
     # save and close
     conn.commit()

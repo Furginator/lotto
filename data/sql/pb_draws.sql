@@ -63,7 +63,7 @@ facts AS (
 
 SELECT s.draw_date, s.drawing,
 	s.s1, s.s2, s.s3, s.s4, s.s5,
-	b.n1 AS d1, b.n2 AS d2, b.n3 AS d3, b.n4 AS b4, b.n5 AS d5,
+	b.n1 AS d1, b.n2 AS d2, b.n3 AS d3, b.n4 AS d4, b.n5 AS d5,
 	b.order_from,
 	f.pb, f.multiplier, f.sources
 FROM sorted AS s

@@ -24,8 +24,9 @@ SELECT v.draw_date, v.drawing,
 FROM verify_order AS v
 JOIN cln_pb AS c
   ON c.draw_date = v.draw_date AND c.drawing = v.drawing
-WHERE c.ball_order = 'drawn'
-  AND (c.n1 <> v.n1 OR c.n2 <> v.n2 OR c.n3 <> v.n3 OR c.n4 <> v.n4 OR c.n5 <> v.n5)
+WHERE (c.ball_order = 'drawn'
+  AND (c.n1 <> v.n1 OR c.n2 <> v.n2 OR c.n3 <> v.n3 OR c.n4 <> v.n4 OR c.n5 <> v.n5))
+  OR c.pb <> v.pb
 
 UNION ALL  
   
