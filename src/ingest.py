@@ -26,6 +26,7 @@ SQL_FILES = [
     "tx_transform.sql",   # refill cln_pb from staging
     "ny_transform.sql",
     "mo_transform.sql",
+    "pb_rules.sql",
     "flag_errors.sql",    # views
     "pb_draws.sql",
 ]

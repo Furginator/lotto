@@ -52,4 +52,19 @@ SELECT draw_date, drawing,
        'multiplier is 1' AS reason,
        source || ': unclear early Power Play value' AS detail
 FROM cln_pb
-WHERE multiplier = 1;
+WHERE multiplier = 1
+
+UNION ALL
+
+SELECT c.draw_date, c.drawing,
+  'out of range' AS reason,
+  c.source || ': ball number outside of rules range' AS detail
+FROM cln_pb AS c
+JOIN pb_rules AS r
+  ON c.draw_date BETWEEN r.start_date AND COALESCE(r.end_date, '9999-12-31')
+WHERE c.n1 < 1 OR c.n1 > r.white_max
+  OR  c.n2 < 1 OR c.n2 > r.white_max
+  OR  c.n3 < 1 OR c.n3 > r.white_max
+  OR  c.n4 < 1 OR c.n4 > r.white_max
+  OR  c.n5 < 1 OR c.n5 > r.white_max
+  OR  c.pb < 1 OR c.pb > r.pb_max;
