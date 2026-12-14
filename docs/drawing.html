@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Drawing replay – Lotto Lab</title>
-<link rel="stylesheet" href="assets/site.css?v=202612141608">
+<link rel="stylesheet" href="assets/site.css?v=202612141632">
 </head>
 <body>
 <main>
@@ -18,7 +18,7 @@
   </div>
   <div id="out"></div>
 </main>
-<script src="assets/common.js?v=202612141608"></script>
+<script src="assets/common.js?v=202612141632"></script>
 <script>
 "use strict";
 let game = frame("drawing.html", g => { game = g; setup(); });
@@ -81,10 +81,23 @@ function render() {
       <div class="controls" style="margin-bottom:0">
         <button class="plain" id="again">↻ Replay</button>
         <a class="plain" style="padding:7px 14px;border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--ink)"
-           href="${videoLink(game, dr.date)}" target="_blank" rel="noopener">▶ Watch the official video</a>
+           href="${videoLink(game, dr.date, dr.video)}" target="_blank" rel="noopener">▶ ${dr.video ? "Open on YouTube" : "Find the official video"}</a>
         <a class="small" href="check.html?game=${game}&t=${[...dr.whites, dr.bonus].join("-")}">Check these numbers →</a>
       </div>
     </div>
+
+    ${dr.video ? `
+    <div class="card">
+      <h2>Official drawing video</h2>
+      <div class="video">
+        <iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(dr.video)}?rel=0"
+          title="${esc(d.label)} drawing, ${fmtDate(dr.date)}" loading="lazy"
+          referrerpolicy="strict-origin-when-cross-origin"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowfullscreen></iframe>
+      </div>
+      <p class="muted small" style="margin:8px 0 0">From the official ${esc(d.label)} YouTube channel.</p>
+    </div>` : ""}
 
     ${verified ? `
     <div class="card big-check"><span class="mark">✓</span>

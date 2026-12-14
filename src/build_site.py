@@ -43,7 +43,7 @@ def load_draws(conn: sqlite3.Connection, table: str) -> list[list]:
     One compact row per main drawing:
     [date, s1, s2, s3, s4, s5, bonus, d1, d2, d3, d4, d5, order_from]
     d1-d5 and order_from are null when the drop order isn't known.
-    The main block then adds: tx order, mo order, owner's check, report count, status.
+    The main block then adds: tx order, mo order, owner's check, report count, status, video id.
     """
     rows = conn.execute(f"""
         SELECT draw_date, s1, s2, s3, s4, s5, pb, d1, d2, d3, d4, d5, order_from
@@ -75,6 +75,17 @@ def load_owner_checks(conn: sqlite3.Connection) -> dict[str, list[int]]:
         WHERE drawing = 'main'
     """).fetchall()
     return {r[0]: [int(b) for b in r[1:]] for r in rows}
+
+
+def load_videos(conn: sqlite3.Connection, game: str) -> dict[str, str]:
+    """Official YouTube video ID for each main drawing: {date: video_id}. Empty if not fetched yet."""
+    exists = conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'draw_videos'").fetchone()
+    if not exists:
+        return {}
+    rows = conn.execute(
+        "SELECT draw_date, video_id FROM draw_videos WHERE game = ? AND drawing = 'main'", (game,)
+    ).fetchall()
+    return dict(rows)
 
 
 def verify_status(sources: dict, check: list[int] | None, reports: list[list[int]]) -> str:
@@ -170,13 +181,14 @@ if __name__ == "__main__":
         draws = load_draws(conn, game["draws"])
         sources = load_source_orders(conn, game["clean"], game["main_only"])
         checks = load_owner_checks(conn) if game["checks"] else {}
+        videos = load_videos(conn, key)
         for row in draws:
             date = row[0]
             src = sources.get(date, {})
             check = checks.get(date)
             reports: list[list[int]] = []          # viewer reports: none collected yet
             row += [src.get("tx"), src.get("mo"), check, len(reports),
-                    verify_status(src, check, reports)]
+                    verify_status(src, check, reports), videos.get(date)]
         data = {
             "game": key,
             "label": game["label"],

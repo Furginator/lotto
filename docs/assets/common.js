@@ -44,7 +44,7 @@ async function loadGame(key) {
   d.draws = d.draws.map(r => ({
     date: r[0], whites: r.slice(1, 6), bonus: r[6],
     drop: r[7] == null ? null : r.slice(7, 12), from: r[12],
-    tx: r[13], mo: r[14], check: r[15], reports: r[16], status: r[17],
+    tx: r[13], mo: r[14], check: r[15], reports: r[16], status: r[17], video: r[18],
   }));
   d.jackpots = d.jackpots.map(j => ({ date: j[0], jackpot: j[1], won: j[2], mo: j[3] }));
   d.current = d.rules[d.rules.length - 1];
@@ -122,7 +122,8 @@ function statusBadge(draw) {
   const s = STATUS[draw.status];
   return `<span class="status ${s.cls}" title="${esc(s.text)}">${s.icon} ${s.label}</span>`;
 }
-function videoLink(game, date) {
+function videoLink(game, date, videoId) {
+  if (videoId) return `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
   return game === "powerball"
     ? `https://www.powerball.com/draw-result?gc=powerball&date=${date}`
     : "https://www.megamillions.com/Winning-Numbers/Previous-Drawings.aspx";

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Help verify – Lotto Lab</title>
-<link rel="stylesheet" href="assets/site.css?v=202612141608">
+<link rel="stylesheet" href="assets/site.css?v=202612141632">
 </head>
 <body>
 <main>
@@ -31,6 +31,7 @@
       <option value="all">All drawings</option>
     </select></label>
     <label>Year <select id="year"><option value="">All years</option></select></label>
+    <label><input type="checkbox" id="hasVideo" checked> With a video</label>
     <span class="muted small" id="shown"></span>
   </div>
 
@@ -42,7 +43,7 @@
     </div>
   </div>
 </main>
-<script src="assets/common.js?v=202612141608"></script>
+<script src="assets/common.js?v=202612141632"></script>
 <script>
 "use strict";
 let game = frame("verify.html", g => { game = g; setup(); });
@@ -73,7 +74,8 @@ function apply() {
   const y = document.getElementById("year").value;
   list = d.draws.filter(x =>
     (f === "all" || (f === "open" ? x.status !== "verified" : x.status === f)) &&
-    (!y || x.date.startsWith(y))
+    (!y || x.date.startsWith(y)) &&
+    (!document.getElementById("hasVideo").checked || x.video)
   ).reverse();   // newest first
   shown = 0;
   document.getElementById("rows").innerHTML = "";
@@ -86,7 +88,8 @@ function more() {
   document.getElementById("rows").insertAdjacentHTML("beforeend", chunk.map(x => `
     <tr><td>${fmtDate(x.date)}</td>
       <td style="text-align:left">${ballsHtml(x, { small: true })}</td>
-      <td style="text-align:left">${statusBadge(x)}${x.reports ? ` <span class="muted small">${x.reports}/${d.reports_needed}</span>` : ""}</td>
+      <td style="text-align:left">${statusBadge(x)}${x.reports ? ` <span class="muted small">${x.reports}/${d.reports_needed}</span>` : ""}${
+        x.video ? ` <span class="tag">▶ video</span>` : ""}</td>
       <td><a href="drawing.html?game=${game}&date=${x.date}">${x.status === "verified" ? "Replay" : "Watch &amp; report"} →</a></td></tr>`).join(""));
   document.getElementById("shown").textContent = `${fmt(shown)} of ${fmt(list.length)} shown`;
   document.getElementById("more").style.display = shown < list.length ? "" : "none";
@@ -94,6 +97,7 @@ function more() {
 
 document.getElementById("filter").addEventListener("change", apply);
 document.getElementById("year").addEventListener("change", apply);
+document.getElementById("hasVideo").addEventListener("change", apply);
 document.getElementById("more").addEventListener("click", more);
 setup();
 </script>
