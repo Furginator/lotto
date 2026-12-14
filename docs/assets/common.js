@@ -143,6 +143,9 @@ function frame(activePage, onGameChange) {
         `<button data-game="${k}" aria-pressed="${k === game}">${g.label}</button>`).join("")}</div>` : ""}
     </div>`;
   document.body.prepend(header);
+  // on phones the menu scrolls sideways: bring the current page's link into view
+  const current = header.querySelector('nav a[aria-current="page"]');
+  if (current) current.scrollIntoView({ block: "nearest", inline: "center" });
   if (onGameChange) {
     header.querySelectorAll("#gameSeg button").forEach(b => b.addEventListener("click", () => {
       header.querySelectorAll("#gameSeg button").forEach(x => x.setAttribute("aria-pressed", x === b));

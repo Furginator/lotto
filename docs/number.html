@@ -110,7 +110,7 @@ function render() {
     <div class="card"><h2>Most frequent companions</h2>
       <p class="muted small">White balls drawn in the same drawing as ${n}, all time.</p>${companions}</div>` : ""}
     <div class="card"><h2>Most recent appearances</h2>
-      <div class="scroll"><table><tbody>${recent}</tbody></table></div></div>`;
+      <div class="scroll"><table class="stack"><tbody>${recent}</tbody></table></div></div>`;
   if (isWhite) dropChart(n);
 }
 

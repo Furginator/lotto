@@ -117,7 +117,7 @@ function check() {
     <div class="card">
       <h2>Closest calls</h2>
       <p class="muted small">Drawings where it matched 3 or more white balls, or 2 plus the ${d.bonus}. Matches are highlighted.</p>
-      ${list ? `<div class="scroll"><table><thead><tr><th>Date</th><th style="text-align:left">Drawing</th><th>Matched</th></tr></thead><tbody>${list}</tbody></table></div>`
+      ${list ? `<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th style="text-align:left">Drawing</th><th>Matched</th></tr></thead><tbody>${list}</tbody></table></div>`
              : `<p class="muted">None yet.</p>`}
     </div>
     <div class="card">

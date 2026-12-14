@@ -108,5 +108,34 @@ svg text { fill: var(--ink2); font-size: 11px; font-family: inherit; }
 .replay .slot { font-size: 11px; color: var(--ink2); text-align: center; margin-top: 4px; }
 .orders td:first-child { white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .replay .ball { transition: none; } }
+header.site nav a { white-space: nowrap; }
+td .balls { flex-wrap: nowrap; }
+td.nowrap { white-space: nowrap; }
+
+/* ---------- phones ---------- */
+@media (max-width: 760px) {
+  header.site .in { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 10px 14px; }
+  header.site nav { grid-column: 1 / -1; grid-row: 2; min-width: 0; flex-wrap: nowrap; overflow-x: auto; gap: 18px;
+                    scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+  header.site nav::-webkit-scrollbar { display: none; }
+  header.site .seg button { padding: 5px 9px; font-size: 13px; }
+  main { padding: 18px 14px 48px; }
+  h1 { font-size: 21px; }
+  .card { padding: 14px; }
+  .tile .v { font-size: 22px; }
+  /* tables marked .stack turn each row into a small card */
+  table.stack thead { display: none; }
+  table.stack tr { display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; padding: 12px 0;
+                   border-bottom: 1px solid var(--grid); align-items: center; }
+  table.stack td { border: 0; padding: 0; text-align: left !important; }
+  table.stack td:nth-child(1) { grid-row: 1; grid-column: 1; font-weight: 600; }
+  table.stack td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+  table.stack td:nth-child(3) { grid-row: 1; grid-column: 2; text-align: right !important; }
+  table.stack td:nth-child(4) { grid-row: 3; grid-column: 1 / -1; }
+  .replay .ball { width: 44px; height: 44px; font-size: 17px; }
+  .replay { gap: 6px; }
+  input[type=number] { width: 54px; }
+  .controls { gap: 10px; }
+}
 footer.site { max-width: 1100px; margin: 0 auto; padding: 20px; color: var(--ink2); font-size: 13px;
               border-top: 1px solid var(--border); }
