@@ -21,13 +21,18 @@ GAMES = {
         "label": "Powerball", "bonus": "Powerball",
         "draws": "pb_draws", "rules": "pb_rules", "bonus_max": "pb_max",
         "mo_table": "stg_mo_pb", "mo_date": "%d-%m-%Y",
+        "clean": "cln_pb", "main_only": "AND drawing = 'main'", "checks": True,
     },
     "mega_millions": {
         "label": "Mega Millions", "bonus": "Mega Ball",
         "draws": "mm_draws", "rules": "mm_rules", "bonus_max": "mb_max",
         "mo_table": "stg_mo_mm", "mo_date": "%d-%b-%y",
+        "clean": "cln_mm", "main_only": "", "checks": False,   # no MM video checks yet
     },
 }
+# Verification rules: the owner's video check plus REPORTS_NEEDED matching viewer reports.
+REPORTS_NEEDED = 5     # viewer reports that must agree (the owner's check doesn't count toward these)
+STRAY_ALLOWED = 1      # disagreeing viewer reports tolerated before a drawing is disputed
 
 
 # functions
@@ -36,6 +41,7 @@ def load_draws(conn: sqlite3.Connection, table: str) -> list[list]:
     One compact row per main drawing:
     [date, s1, s2, s3, s4, s5, bonus, d1, d2, d3, d4, d5, order_from]
     d1-d5 and order_from are null when the drop order isn't known.
+    The main block then adds: tx order, mo order, owner's check, report count, status.
     """
     rows = conn.execute(f"""
         SELECT draw_date, s1, s2, s3, s4, s5, pb, d1, d2, d3, d4, d5, order_from
@@ -44,6 +50,50 @@ def load_draws(conn: sqlite3.Connection, table: str) -> list[list]:
         ORDER BY draw_date
     """).fetchall()
     return [[r[0]] + [int(v) if v is not None else None for v in r[1:12]] + [r[12]] for r in rows]
+
+
+def load_source_orders(conn: sqlite3.Connection, table: str, main_only: str) -> dict[str, dict]:
+    """Drop order as each source recorded it: {date: {'tx': [..], 'mo': [..]}}."""
+    rows = conn.execute(f"""
+        SELECT draw_date, source, n1, n2, n3, n4, n5
+        FROM {table}
+        WHERE ball_order = 'drawn' {main_only}
+    """).fetchall()
+    orders: dict[str, dict] = {}
+    for date, source, *balls in rows:
+        orders.setdefault(date, {})[source] = [int(b) for b in balls]
+    return orders
+
+
+def load_owner_checks(conn: sqlite3.Connection) -> dict[str, list[int]]:
+    """The owner's own video checks of main drawings: {date: [drop order]}."""
+    rows = conn.execute("""
+        SELECT draw_date, n1, n2, n3, n4, n5
+        FROM verify_order
+        WHERE drawing = 'main'
+    """).fetchall()
+    return {r[0]: [int(b) for b in r[1:]] for r in rows}
+
+
+def verify_status(sources: dict, check: list[int] | None, reports: list[list[int]]) -> str:
+    """
+    'verified'  : owner's check + REPORTS_NEEDED viewer reports agree (and any source agrees)
+    'disputed'  : something disagrees
+    'progress'  : owner's check and/or viewer reports, not enough yet
+    'source'    : a source recorded the drop order, nobody has checked the video
+    'unknown'   : no drop order on record
+    """
+    if check is None and not reports:
+        return "source" if sources else "unknown"
+    target = check or max(reports, key=reports.count)       # the order to compare everything with
+    agree = sum(r == target for r in reports)
+    if any(order != target for order in sources.values()):
+        return "disputed"
+    if len(reports) - agree > STRAY_ALLOWED:
+        return "disputed"
+    if check is not None and agree >= REPORTS_NEEDED:
+        return "verified"
+    return "progress"
 
 
 def load_rules(conn: sqlite3.Connection, table: str, bonus_max: str) -> list[dict]:
@@ -99,13 +149,24 @@ if __name__ == "__main__":
     conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)   # read-only
     built = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     for key, game in GAMES.items():
+        draws = load_draws(conn, game["draws"])
+        sources = load_source_orders(conn, game["clean"], game["main_only"])
+        checks = load_owner_checks(conn) if game["checks"] else {}
+        for row in draws:
+            date = row[0]
+            src = sources.get(date, {})
+            check = checks.get(date)
+            reports: list[list[int]] = []          # viewer reports: none collected yet
+            row += [src.get("tx"), src.get("mo"), check, len(reports),
+                    verify_status(src, check, reports)]
         data = {
             "game": key,
             "label": game["label"],
             "bonus": game["bonus"],
             "built": built,
+            "reports_needed": REPORTS_NEEDED,
             "rules": load_rules(conn, game["rules"], game["bonus_max"]),
-            "draws": load_draws(conn, game["draws"]),
+            "draws": draws,
             "jackpots": load_jackpots(conn, game["mo_table"], game["mo_date"]),
         }
         path = DATA_DIR / f"{key}.json"

@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drawing replay – Lotto Lab</title>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<main>
+  <h1>Drawing replay</h1>
+  <p class="sub">Pick any drawing and watch the white balls come out in the order the machine dropped them.</p>
+  <div class="controls">
+    <button class="plain" id="prev" aria-label="Previous drawing">← Previous</button>
+    <input type="date" id="date" aria-label="Drawing date" style="font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--ink)">
+    <button class="plain" id="next" aria-label="Next drawing">Next →</button>
+    <button class="plain" id="latest">Latest</button>
+  </div>
+  <div id="out"></div>
+</main>
+<script src="assets/common.js"></script>
+<script>
+"use strict";
+let game = frame("drawing.html", g => { game = g; setup(); });
+let d, idx = 0, timers = [];
+const POS = ["1st", "2nd", "3rd", "4th", "5th"];
+
+async function setup() {
+  d = await loadGame(game);
+  const want = new URLSearchParams(location.search).get("date");
+  idx = want ? findIndex(want) : d.draws.length - 1;
+  const input = document.getElementById("date");
+  input.min = d.draws[0].date;
+  input.max = d.draws[d.draws.length - 1].date;
+  render();
+}
+
+function findIndex(date) {
+  // the drawing on that date, or the closest one before it
+  let i = d.draws.findIndex(x => x.date > date);
+  if (i === -1) return d.draws.length - 1;
+  return Math.max(0, d.draws[i - 1] && d.draws[i - 1].date <= date ? i - 1 : i);
+}
+
+function orderRow(name, order, dr) {
+  if (!order) return `<tr><td>${name}</td><td style="text-align:left" class="muted">not recorded</td></tr>`;
+  return `<tr><td>${name}</td><td style="text-align:left">${ballsHtml({ whites: order, bonus: dr.bonus, drop: null },
+    { small: true, sorted: true })}</td></tr>`;
+}
+
+function render() {
+  timers.forEach(clearTimeout);
+  timers = [];
+  const dr = d.draws[idx];
+  document.getElementById("date").value = dr.date;
+  const url = new URL(location.href);
+  url.searchParams.set("date", dr.date);
+  history.replaceState(null, "", url);
+  document.getElementById("prev").disabled = idx === 0;
+  document.getElementById("next").disabled = idx === d.draws.length - 1;
+
+  const order = dr.drop || dr.whites;
+  const known = !!dr.drop;
+  const tint = game === "mega_millions" ? "mm" : "pb";
+  const verified = dr.status === "verified";
+  const needed = d.reports_needed;
+
+  document.getElementById("out").innerHTML = `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <h2 style="margin:0">${d.label} · ${fmtDate(dr.date)}</h2>
+        ${statusBadge(dr)}
+      </div>
+      <div class="replay" id="replay" style="margin-top:16px">
+        ${order.map((n, i) => `<div><span class="ball">${n}</span><div class="slot">${known ? POS[i] + " out" : "&nbsp;"}</div></div>`).join("")}
+        <div><span class="ball bonus ${tint}">${dr.bonus}</span><div class="slot">${esc(d.bonus)}</div></div>
+      </div>
+      <p class="muted small" style="margin:12px 0 0">${known
+        ? `Drop order from ${({ tx: "the Texas Lottery", mo: "the Missouri Lottery", video: "a video check" })[dr.from] || dr.from}.`
+        : "No drop order on record for this drawing, so the balls are shown sorted. You can help by watching the video."}</p>
+      <div class="controls" style="margin-bottom:0">
+        <button class="plain" id="again">↻ Replay</button>
+        <a class="plain" style="padding:7px 14px;border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--ink)"
+           href="${videoLink(game, dr.date)}" target="_blank" rel="noopener">▶ Watch the official video</a>
+        <a class="small" href="check.html?game=${game}&t=${[...dr.whites, dr.bonus].join("-")}">Check these numbers →</a>
+      </div>
+    </div>
+
+    ${verified ? `
+    <div class="card big-check"><span class="mark">✓</span>
+      <div><h2>Verified</h2><p class="muted small" style="margin:0">${STATUS.verified.text}</p></div></div>` : ""}
+
+    <div class="card">
+      <h2>What's on record</h2>
+      <div class="scroll"><table class="orders"><tbody>
+        ${orderRow("Texas Lottery", dr.tx, dr)}
+        ${orderRow("Missouri Lottery", dr.mo, dr)}
+        ${orderRow("Site owner's video check", dr.check, dr)}
+        <tr><td>Viewer reports</td><td style="text-align:left">${fmt(dr.reports)} of ${needed} needed</td></tr>
+      </tbody></table></div>
+      <p class="muted small">${STATUS[dr.status].text} A drawing is verified when the site owner's video check and
+        ${needed} independent viewer reports all agree with each other and with any state record.</p>
+    </div>
+
+    ${verified ? "" : `
+    <div class="card" id="report">
+      <h2>Report the drop order</h2>
+      <p class="muted small">Watch the official video, then click the white balls below in the order they came out.</p>
+      <div class="balls" id="pick">${[...dr.whites].sort((a, b) => a - b).map(n =>
+        `<button class="ball" data-n="${n}" style="cursor:pointer">${n}</button>`).join("")}</div>
+      <p class="small" style="margin:12px 0 4px">Your order:</p>
+      <div class="balls" id="mine" style="min-height:34px"></div>
+      <div class="controls" style="margin-bottom:0">
+        <button class="plain" id="undo">Undo</button>
+        <button class="primary" id="submit" disabled title="Reporting opens soon">Submit (opening soon)</button>
+      </div>
+      <p class="muted small">Reports aren't being collected yet. This is a preview of how it will work.</p>
+    </div>`}`;
+
+  // drop animation
+  const balls = document.querySelectorAll("#replay .ball");
+  const play = () => {
+    timers.forEach(clearTimeout);
+    timers = [];
+    balls.forEach(b => b.classList.remove("in"));
+    balls.forEach((b, i) => timers.push(setTimeout(() => b.classList.add("in"), 250 + i * (known ? 700 : 120))));
+  };
+  play();
+  document.getElementById("again").addEventListener("click", play);
+
+  // report picker
+  if (!verified) {
+    const picked = [];
+    const draw = () => {
+      document.getElementById("mine").innerHTML = picked.map((n, i) =>
+        `<span title="${POS[i]} out" class="ball">${n}</span>`).join("");
+      document.querySelectorAll("#pick .ball").forEach(b => {
+        b.disabled = picked.includes(Number(b.dataset.n));
+        b.style.opacity = b.disabled ? 0.3 : 1;
+      });
+    };
+    document.querySelectorAll("#pick .ball").forEach(b => b.addEventListener("click", () => {
+      if (picked.length < 5) { picked.push(Number(b.dataset.n)); draw(); }
+    }));
+    document.getElementById("undo").addEventListener("click", () => { picked.pop(); draw(); });
+  }
+}
+
+document.getElementById("prev").addEventListener("click", () => { if (idx > 0) { idx--; render(); } });
+document.getElementById("next").addEventListener("click", () => { if (idx < d.draws.length - 1) { idx++; render(); } });
+document.getElementById("latest").addEventListener("click", () => { idx = d.draws.length - 1; render(); });
+document.getElementById("date").addEventListener("change", e => { if (e.target.value) { idx = findIndex(e.target.value); render(); } });
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === "ArrowLeft" && idx > 0) { idx--; render(); }
+  if (e.key === "ArrowRight" && idx < d.draws.length - 1) { idx++; render(); }
+});
+setup();
+</script>
+</body>
+</html>

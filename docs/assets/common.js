@@ -9,6 +9,8 @@ const PAGES = [
   ["index.html", "Home"],
   ["check.html", "Check my numbers"],
   ["number.html", "Number profile"],
+  ["drawing.html", "Replay"],
+  ["verify.html", "Help verify"],
   ["drop.html", "Drop order"],
   ["jackpots.html", "Jackpots"],
   ["about.html", "About"],
@@ -42,6 +44,7 @@ async function loadGame(key) {
   d.draws = d.draws.map(r => ({
     date: r[0], whites: r.slice(1, 6), bonus: r[6],
     drop: r[7] == null ? null : r.slice(7, 12), from: r[12],
+    tx: r[13], mo: r[14], check: r[15], reports: r[16], status: r[17],
   }));
   d.jackpots = d.jackpots.map(j => ({ date: j[0], jackpot: j[1], won: j[2], mo: j[3] }));
   d.current = d.rules[d.rules.length - 1];
@@ -100,6 +103,29 @@ function ballsHtml(draw, opts = {}) {
 }
 function orderTag(draw) {
   return draw.drop ? `<span class="tag">drop order</span>` : `<span class="tag">sorted</span>`;
+}
+
+// ---------- verification status ----------
+const STATUS = {
+  verified: { label: "Verified", icon: "✓", cls: "st-verified",
+    text: "Checked against the official video by the site owner and by independent viewers. All agree." },
+  progress: { label: "In progress", icon: "◐", cls: "st-progress",
+    text: "Some video checks are in. More are needed before it's verified." },
+  disputed: { label: "Disputed", icon: "⚠", cls: "st-disputed",
+    text: "The checks don't agree yet. It will be rewatched." },
+  source: { label: "Source order, unverified", icon: "○", cls: "st-source",
+    text: "A state lottery recorded this drop order, but nobody has checked it against the video yet." },
+  unknown: { label: "Order unknown", icon: "?", cls: "st-unknown",
+    text: "No drop order on record. The numbers are shown sorted." },
+};
+function statusBadge(draw) {
+  const s = STATUS[draw.status];
+  return `<span class="status ${s.cls}" title="${esc(s.text)}">${s.icon} ${s.label}</span>`;
+}
+function videoLink(game, date) {
+  return game === "powerball"
+    ? `https://www.powerball.com/draw-result?gc=powerball&date=${date}`
+    : "https://www.megamillions.com/Winning-Numbers/Previous-Drawings.aspx";
 }
 
 // ---------- page frame ----------

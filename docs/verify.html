@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help verify – Lotto Lab</title>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<main>
+  <h1>Help verify the drop order</h1>
+  <p class="sub">Every drawing stays unverified until its drop order has been checked against the official video:
+    once by the site owner and by independent viewers, and all of them have to agree.</p>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <b id="progressText"></b><span class="muted small" id="rule"></span>
+    </div>
+    <div class="progressbar"><span id="bar" style="width:0"></span></div>
+    <div class="controls" id="counts" style="margin-bottom:0"></div>
+  </div>
+
+  <div class="controls">
+    <label>Show <select id="filter">
+      <option value="open">Needs checking</option>
+      <option value="progress">In progress</option>
+      <option value="disputed">Disputed</option>
+      <option value="source">Source order, unverified</option>
+      <option value="unknown">Order unknown</option>
+      <option value="verified">Verified</option>
+      <option value="all">All drawings</option>
+    </select></label>
+    <label>Year <select id="year"><option value="">All years</option></select></label>
+    <span class="muted small" id="shown"></span>
+  </div>
+
+  <div class="card"><div class="scroll"><table>
+    <thead><tr><th>Date</th><th style="text-align:left">Balls (drop order when known)</th><th style="text-align:left">Status</th><th></th></tr></thead>
+    <tbody id="rows"></tbody></table></div>
+    <div class="controls" style="margin-bottom:0">
+      <button class="plain" id="more">Show more</button>
+    </div>
+  </div>
+</main>
+<script src="assets/common.js"></script>
+<script>
+"use strict";
+let game = frame("verify.html", g => { game = g; setup(); });
+let d, list = [], shown = 0;
+const PAGE = 100;
+
+async function setup() {
+  d = await loadGame(game);
+  const total = d.draws.length;
+  const c = {};
+  d.draws.forEach(x => c[x.status] = (c[x.status] || 0) + 1);
+  const done = c.verified || 0;
+  document.getElementById("progressText").textContent =
+    `${fmt(done)} of ${fmt(total)} ${d.label} drawings verified`;
+  document.getElementById("bar").style.width = `${Math.max(done / total * 100, done ? 0.5 : 0)}%`;
+  document.getElementById("rule").textContent =
+    `Verified = owner's video check + ${d.reports_needed} matching viewer reports`;
+  document.getElementById("counts").innerHTML = Object.keys(STATUS).map(k =>
+    `<span>${statusBadge({ status: k })} <span class="muted small">${fmt(c[k] || 0)}</span></span>`).join("");
+  const years = [...new Set(d.draws.map(x => x.date.slice(0, 4)))].reverse();
+  document.getElementById("year").innerHTML = `<option value="">All years</option>` +
+    years.map(y => `<option>${y}</option>`).join("");
+  apply();
+}
+
+function apply() {
+  const f = document.getElementById("filter").value;
+  const y = document.getElementById("year").value;
+  list = d.draws.filter(x =>
+    (f === "all" || (f === "open" ? x.status !== "verified" : x.status === f)) &&
+    (!y || x.date.startsWith(y))
+  ).reverse();   // newest first
+  shown = 0;
+  document.getElementById("rows").innerHTML = "";
+  more();
+}
+
+function more() {
+  const chunk = list.slice(shown, shown + PAGE);
+  shown += chunk.length;
+  document.getElementById("rows").insertAdjacentHTML("beforeend", chunk.map(x => `
+    <tr><td>${fmtDate(x.date)}</td>
+      <td style="text-align:left">${ballsHtml(x, { small: true })}</td>
+      <td style="text-align:left">${statusBadge(x)}${x.reports ? ` <span class="muted small">${x.reports}/${d.reports_needed}</span>` : ""}</td>
+      <td><a href="drawing.html?game=${game}&date=${x.date}">${x.status === "verified" ? "Replay" : "Watch &amp; report"} →</a></td></tr>`).join(""));
+  document.getElementById("shown").textContent = `${fmt(shown)} of ${fmt(list.length)} shown`;
+  document.getElementById("more").style.display = shown < list.length ? "" : "none";
+}
+
+document.getElementById("filter").addEventListener("change", apply);
+document.getElementById("year").addEventListener("change", apply);
+document.getElementById("more").addEventListener("click", more);
+setup();
+</script>
+</body>
+</html>
