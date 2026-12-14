@@ -16,6 +16,10 @@ SOURCES = [
     ("powerball", "mo_pb.xlsx", "https://www.molottery.com/powerball/past-winning-numbers.do?order=desc", 1),
     ("powerball", "ny_pb.csv", "https://data.ny.gov/api/v3/views/d6yy-54nr/export.csv?accessType=DOWNLOAD", 0),
     ("powerball", "tx_pb.csv", "https://www.texaslottery.com/export/sites/lottery/Games/Powerball/Winning_Numbers/powerball.csv", None),
+    # Mega Millions
+    ("mega_millions", "mo_mm.xlsx", "https://www.molottery.com/gameHistory.do?method=mmPrintout&order=desc", 1),
+    ("mega_millions", "ny_mm.csv", "https://data.ny.gov/api/v3/views/5xaw-6ayf/export.csv?accessType=DOWNLOAD", 0),
+    ("mega_millions", "tx_mm.csv", "https://www.texaslottery.com/export/sites/lottery/Games/Mega_Millions/Winning_Numbers/megamillions.csv", None),
 ]
 
 
@@ -29,6 +33,14 @@ SQL_FILES = [
     "pb_rules.sql",
     "flag_errors.sql",    # views
     "pb_draws.sql",
+    # Mega Millions: same steps
+    "cln_mm.sql",
+    "tx_mm_transform.sql",
+    "ny_mm_transform.sql",
+    "mo_mm_transform.sql",
+    "mm_rules.sql",
+    "mm_flag_errors.sql",
+    "mm_draws.sql",
 ]
 
 
