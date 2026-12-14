@@ -1,0 +1,17 @@
+# data pipeline and statistics
+pandas
+openpyxl
+numpy
+scipy
+
+# models (install the torch build for your GPU: ROCm, CUDA or CPU)
+torch
+transformers
+peft
+safetensors
+
+# MCP server
+mcp
+
+# optional: lets Python on Windows use the system certificate store if downloads fail SSL checks
+truststore
