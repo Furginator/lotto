@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Powerball swing map</title>
+<style>
+  :root {
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+    --line: #257de0; --band1: rgba(102,102,102,0.10); --band2: rgba(102,102,102,0.06);
+    --cold: #1757ac; --mid: #efefef; --hot: #c42f30; --none: #f4f4f4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+      --line: #338ced; --band1: rgba(156,156,156,0.16); --band2: rgba(156,156,156,0.08);
+      --cold: #338ced; --mid: #383838; --hot: #eb6263; --none: #222222;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 28px 24px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0 0 2px; }
+  .sub { color: var(--ink2); margin: 0 0 14px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+          padding: 18px 18px 14px; margin-top: 18px; position: relative; }
+  .controls { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { background: var(--surface); color: var(--ink2); border: 0; padding: 6px 12px;
+                font: inherit; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+  select { font: inherit; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border);
+           background: var(--surface); color: var(--ink); }
+  label { color: var(--ink2); }
+  .legend { display: flex; align-items: center; gap: 8px; color: var(--ink2); font-size: 12px; margin-top: 8px; }
+  .legend .bar { width: 220px; height: 10px; border-radius: 3px; }
+  canvas, svg { display: block; width: 100%; }
+  svg text { fill: var(--ink2); font-size: 11px; }
+  .tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink);
+         border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px;
+         box-shadow: 0 4px 14px rgba(0,0,0,0.12); display: none; z-index: 10; white-space: nowrap; }
+  .tip b { font-weight: 600; }
+  .stat { font-size: 13px; color: var(--ink2); margin-top: 6px; }
+  details { margin-top: 18px; }
+  summary { cursor: pointer; color: var(--ink2); }
+  table { border-collapse: collapse; margin-top: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 3px 12px 3px 0; text-align: right; }
+  th { color: var(--ink2); font-weight: 500; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Powerball swing map</h1>
+  <p class="sub" id="lede"></p>
+
+  <div class="controls">
+    <span><label>Window size</label>
+      <span class="seg" id="winSeg"></span></span>
+    <span><label for="ballSel">Ball</label> <select id="ballSel"></select></span>
+  </div>
+
+  <section class="card">
+    <h2>Every ball, every window</h2>
+    <p class="sub">Each row is a white ball, each column a rolling window of draws. Red: the ball came up more than expected in that window. Blue: less. Gray: right on expectation. Click a row to follow that ball below.</p>
+    <canvas id="heat"></canvas>
+    <div class="legend"><span>colder (z −3)</span><span class="bar" id="legendBar"></span><span>hotter (z +3)</span></div>
+  </section>
+
+  <section class="card">
+    <h2 id="traceTitle"></h2>
+    <p class="sub">The line is the ball's swing, in standard deviations from its expected count. The shaded bands are the chance bracket: about 68% of windows fall inside ±1 and 95% inside ±2 when every draw is fair.</p>
+    <svg id="trace"></svg>
+    <p class="stat" id="traceStat"></p>
+  </section>
+
+  <section class="card">
+    <h2>Swings as a frequency spectrum</h2>
+    <p class="sub">The swings of all 69 balls, broken into cycle lengths and averaged. A peak would mean swings tend to repeat every so many draws. The flat line at 1.0 is what independent draws give; the band is its 95% bracket.</p>
+    <svg id="spec"></svg>
+    <p class="stat" id="specStat"></p>
+  </section>
+
+  <section class="card">
+    <h2>Tail tracker: are the extreme swings bigger than chance?</h2>
+    <p class="sub" id="tailSub"></p>
+    <div class="controls" style="margin-top:0;margin-bottom:10px">
+      <span class="seg" id="scopeSeg"></span>
+      <span class="seg" id="tailSeg"></span>
+    </div>
+    <svg id="tail"></svg>
+    <p class="stat" id="tailStat"></p>
+  </section>
+
+  <details>
+    <summary>Table: every ball over its whole history</summary>
+    <table id="tbl"></table>
+  </details>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+const DATA = /*DATA*/null;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const tip = document.getElementById('tip');
+let win = '100', ball = 1;
+
+function showTip(html, x, y) {
+  tip.innerHTML = html; tip.style.display = 'block';
+  const r = tip.getBoundingClientRect();
+  tip.style.left = Math.min(x + 14, innerWidth - r.width - 8) + 'px';
+  tip.style.top = Math.max(8, y - r.height - 12) + 'px';
+}
+function hideTip() { tip.style.display = 'none'; }
+
+// ---------- colors: diverging blue - gray - red ----------
+function hex(c) { return [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); }
+function mix(a, b, t) { return a.map((v, i) => Math.round(v + (b[i] - v) * t)); }
+function zColor(z) {
+  if (z === null) return css('--none');
+  const t = Math.max(-1, Math.min(1, z / 3));
+  const rgb = t < 0 ? mix(hex(css('--mid')), hex(css('--cold')), -t) : mix(hex(css('--mid')), hex(css('--hot')), t);
+  return `rgb(${rgb})`;
+}
+const fmtZ = z => (z > 0 ? '+' : '') + z.toFixed(2);
+
+// ---------- controls ----------
+const seg = document.getElementById('winSeg');
+Object.keys(DATA.windows).forEach(w => {
+  const b = document.createElement('button');
+  b.textContent = w + ' draws';
+  b.onclick = () => { win = w; render(); };
+  b.dataset.w = w; seg.appendChild(b);
+});
+const sel = document.getElementById('ballSel');
+for (let b = 1; b <= 69; b++) sel.add(new Option(b, b));
+sel.onchange = () => { ball = +sel.value; render(); };
+
+const d0 = DATA.dates[0], d1 = DATA.dates[DATA.dates.length - 1];
+document.getElementById('lede').textContent =
+  `${DATA.dates.length.toLocaleString()} real main drawings, ${d0} to ${d1}. Each ball is scored against its own odds in each rules era (5 of 45, 49, 53, 55, 59, then 69).`;
+
+// ---------- heatmap ----------
+const heat = document.getElementById('heat');
+const PAD = { l: 34, r: 8, t: 6, b: 24 }, ROW = 8;
+function windowLabel(W, i) {
+  const s = W.starts[i], n = +win;
+  return `${DATA.dates[s]} to ${DATA.dates[s + n - 1]}`;
+}
+function drawHeat() {
+  const W = DATA.windows[win], cols = W.z.length;
+  const dpr = devicePixelRatio || 1, cw = heat.clientWidth, ch = PAD.t + 69 * ROW + PAD.b;
+  heat.width = cw * dpr; heat.height = ch * dpr; heat.style.height = ch + 'px';
+  const g = heat.getContext('2d'); g.scale(dpr, dpr);
+  const pw = (cw - PAD.l - PAD.r) / cols;
+  for (let c = 0; c < cols; c++)
+    for (let b = 0; b < 69; b++) {
+      g.fillStyle = zColor(W.z[c][b]);
+      g.fillRect(PAD.l + c * pw, PAD.t + b * ROW, Math.ceil(pw), ROW - 1);
+    }
+  // selected ball outline
+  g.strokeStyle = css('--ink'); g.lineWidth = 1.5;
+  g.strokeRect(PAD.l - 1, PAD.t + (ball - 1) * ROW - 1, cw - PAD.l - PAD.r + 2, ROW + 1);
+  // axes
+  g.fillStyle = css('--ink2'); g.font = '11px system-ui, sans-serif';
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  [1, 10, 20, 30, 40, 50, 60, 69].forEach(b => g.fillText(b, PAD.l - 6, PAD.t + (b - 0.5) * ROW));
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  let lastYear = '';
+  W.starts.forEach((s, c) => {
+    const y = DATA.dates[s + +win - 1].slice(0, 4);
+    if (y !== lastYear && +y % 4 === 0) { g.fillText(y, PAD.l + c * pw, PAD.t + 69 * ROW + 6); }
+    lastYear = y;
+  });
+}
+function heatCell(e) {
+  const W = DATA.windows[win], r = heat.getBoundingClientRect();
+  const pw = (r.width - PAD.l - PAD.r) / W.z.length;
+  const c = Math.floor((e.clientX - r.left - PAD.l) / pw), b = Math.floor((e.clientY - r.top - PAD.t) / ROW);
+  return (c >= 0 && c < W.z.length && b >= 0 && b < 69) ? { c, b } : null;
+}
+heat.onmousemove = e => {
+  const h = heatCell(e); if (!h) return hideTip();
+  const W = DATA.windows[win], z = W.z[h.c][h.b];
+  showTip(`<b>Ball ${h.b + 1}</b><br>${windowLabel(W, h.c)}<br>` +
+    (z === null ? 'not in play yet' : `came up ${W.count[h.c][h.b]} times, expected ${W.expect[h.c][h.b]}<br>swing <b>${fmtZ(z)}</b>`),
+    e.clientX, e.clientY);
+};
+heat.onmouseleave = hideTip;
+heat.onclick = e => { const h = heatCell(e); if (h) { ball = h.b + 1; render(); } };
+
+// ---------- small SVG helpers ----------
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  parent && parent.appendChild(n); return n;
+}
+
+// ---------- one ball's swing line ----------
+const trace = document.getElementById('trace');
+function drawTrace() {
+  const W = DATA.windows[win], zs = W.z.map(r => r[ball - 1]);
+  document.getElementById('traceTitle').textContent = `Ball ${ball}: swing inside the bracket (${win}-draw windows)`;
+  const w = trace.clientWidth, h = 260, P = { l: 34, r: 10, t: 10, b: 24 };
+  trace.setAttribute('viewBox', `0 0 ${w} ${h}`); trace.style.height = h + 'px'; trace.innerHTML = '';
+  const n = zs.length, X = i => P.l + (i / (n - 1)) * (w - P.l - P.r);
+  const Y = z => P.t + (4 - z) / 8 * (h - P.t - P.b);
+  el('rect', { x: P.l, y: Y(2), width: w - P.l - P.r, height: Y(-2) - Y(2), fill: css('--band2') }, trace);
+  el('rect', { x: P.l, y: Y(1), width: w - P.l - P.r, height: Y(-1) - Y(1), fill: css('--band1') }, trace);
+  [-4, -2, 0, 2, 4].forEach(z => {
+    el('line', { x1: P.l, x2: w - P.r, y1: Y(z), y2: Y(z), stroke: z === 0 ? css('--axis') : css('--grid'), 'stroke-width': 1 }, trace);
+    el('text', { x: P.l - 6, y: Y(z) + 4, 'text-anchor': 'end' }, trace).textContent = (z > 0 ? '+' : '') + z;
+  });
+  let lastYear = '';
+  W.starts.forEach((s, i) => {
+    const y = DATA.dates[s + +win - 1].slice(0, 4);
+    if (y !== lastYear && +y % 4 === 0) el('text', { x: X(i), y: h - 6, 'text-anchor': 'middle' }, trace).textContent = y;
+    lastYear = y;
+  });
+  let d = '', pen = false;
+  zs.forEach((z, i) => {
+    if (z === null) { pen = false; return; }
+    const zc = Math.max(-4, Math.min(4, z));
+    d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(zc).toFixed(1); pen = true;
+  });
+  el('path', { d, fill: 'none', stroke: css('--line'), 'stroke-width': 2, 'stroke-linejoin': 'round' }, trace);
+  const cross = el('line', { y1: P.t, y2: h - P.b, stroke: css('--axis'), 'stroke-width': 1, visibility: 'hidden' }, trace);
+  const dot = el('circle', { r: 4, fill: css('--line'), stroke: css('--surface'), 'stroke-width': 2, visibility: 'hidden' }, trace);
+  trace.onmousemove = e => {
+    const r = trace.getBoundingClientRect();
+    const i = Math.round((e.clientX - r.left - P.l) / (w - P.l - P.r) * (n - 1));
+    if (i < 0 || i >= n || zs[i] === null) { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); return hideTip(); }
+    cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i)); cross.setAttribute('visibility', 'visible');
+    dot.setAttribute('cx', X(i)); dot.setAttribute('cy', Y(Math.max(-4, Math.min(4, zs[i])))); dot.setAttribute('visibility', 'visible');
+    showTip(`<b>Ball ${ball}</b><br>${windowLabel(W, i)}<br>came up ${W.count[i][ball - 1]} times, expected ${W.expect[i][ball - 1]}<br>swing <b>${fmtZ(zs[i])}</b>`, e.clientX, e.clientY);
+  };
+  trace.onmouseleave = () => { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); hideTip(); };
+  const valid = zs.filter(z => z !== null);
+  const in1 = valid.filter(z => Math.abs(z) <= 1).length / valid.length, in2 = valid.filter(z => Math.abs(z) <= 2).length / valid.length;
+  let crossings = 0; for (let i = 1; i < valid.length; i++) if (Math.sign(valid[i]) !== Math.sign(valid[i - 1])) crossings++;
+  document.getElementById('traceStat').textContent =
+    `Inside ±1: ${(100 * in1).toFixed(0)}% of windows (chance: about 68%). Inside ±2: ${(100 * in2).toFixed(0)}% (chance: about 95%). Crossed from one side to the other ${crossings} times.`;
+}
+
+// ---------- spectrum ----------
+const spec = document.getElementById('spec');
+function drawSpec() {
+  const S = DATA.spectrum, w = spec.clientWidth, h = 260, P = { l: 34, r: 10, t: 10, b: 34 };
+  spec.setAttribute('viewBox', `0 0 ${w} ${h}`); spec.style.height = h + 'px'; spec.innerHTML = '';
+  const lmin = Math.log10(2), lmax = Math.log10(Math.max(...S.period));
+  const X = p => P.l + (Math.log10(p) - lmin) / (lmax - lmin) * (w - P.l - P.r);
+  const top = Math.max(1.8, Math.ceil(Math.max(...S.power) * 5) / 5);
+  const Y = v => P.t + (1 - v / top) * (h - P.t - P.b);
+  el('rect', { x: P.l, y: Y(S.hi), width: w - P.l - P.r, height: Y(S.lo) - Y(S.hi), fill: css('--band1') }, spec);
+  for (let v = 0; v <= top + 1e-9; v += 0.5) {
+    el('line', { x1: P.l, x2: w - P.r, y1: Y(v), y2: Y(v), stroke: v === 1 ? css('--axis') : css('--grid') }, spec);
+    el('text', { x: P.l - 6, y: Y(v) + 4, 'text-anchor': 'end' }, spec).textContent = v.toFixed(1);
+  }
+  [2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].filter(p => Math.log10(p) <= lmax).forEach(p =>
+    el('text', { x: X(p), y: h - 18, 'text-anchor': 'middle' }, spec).textContent = p);
+  el('text', { x: (P.l + w - P.r) / 2, y: h - 3, 'text-anchor': 'middle' }, spec).textContent = 'cycle length (draws per swing, log scale)';
+  const idx = S.period.map((p, i) => i).sort((a, b) => S.period[a] - S.period[b]);
+  const d = idx.map((i, k) => (k ? 'L' : 'M') + X(S.period[i]).toFixed(1) + ',' + Y(S.power[i]).toFixed(1)).join('');
+  el('path', { d, fill: 'none', stroke: css('--line'), 'stroke-width': 1, 'stroke-linejoin': 'round' }, spec);
+  const cross = el('line', { y1: P.t, y2: h - P.b, stroke: css('--axis'), visibility: 'hidden' }, spec);
+  spec.onmousemove = e => {
+    const r = spec.getBoundingClientRect(), mx = e.clientX - r.left;
+    let best = idx[0], bd = Infinity;
+    idx.forEach(i => { const dd = Math.abs(X(S.period[i]) - mx); if (dd < bd) { bd = dd; best = i; } });
+    cross.setAttribute('x1', X(S.period[best])); cross.setAttribute('x2', X(S.period[best])); cross.setAttribute('visibility', 'visible');
+    showTip(`cycle every <b>${S.period[best]}</b> draws<br>power <b>${S.power[best].toFixed(2)}</b> (fair draws: 1.00, bracket ${S.lo}–${S.hi})`, e.clientX, e.clientY);
+  };
+  spec.onmouseleave = () => { cross.setAttribute('visibility', 'hidden'); hideTip(); };
+  const peak = S.power.indexOf(Math.max(...S.power));
+  document.getElementById('specStat').textContent =
+    `${(100 * S.outside).toFixed(1)}% of cycle lengths land outside the 95% bracket (chance alone puts about 5% there). Strongest: a cycle every ${S.period[peak]} draws, power ${S.power[peak].toFixed(2)}.`;
+}
+
+// ---------- tail tracker ----------
+let tailLevel = '2', tailScope = 'all';
+const SCOPES = { all: 'All eras (1998 on)', era69: '69-ball era (2015-10-07 on)' };
+const scopeSeg = document.getElementById('scopeSeg');
+Object.entries(SCOPES).forEach(([key, label]) => {
+  const b = document.createElement('button');
+  b.textContent = label; b.dataset.scope = key;
+  b.onclick = () => { tailScope = key; drawTail(); };
+  scopeSeg.appendChild(b);
+});
+const tailSeg = document.getElementById('tailSeg');
+Object.keys(DATA.tails.all.levels).forEach(lv => {
+  const b = document.createElement('button');
+  b.textContent = 'beyond ±' + lv; b.dataset.lv = lv;
+  b.onclick = () => { tailLevel = lv; drawTail(); };
+  tailSeg.appendChild(b);
+});
+const MIN_EXPECTED = 5;
+const tail = document.getElementById('tail');
+function drawTail() {
+  scopeSeg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.scope === tailScope));
+  tailSeg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lv === tailLevel));
+  const T = DATA.tails[tailScope], L = T.levels[tailLevel], n = T.ends.length;
+  document.getElementById('tailSub').textContent =
+    `Walking forward through ${n} separate blocks of ${T.block} draws (${SCOPES[tailScope]}), this keeps a running count of extreme swings and divides it by the exact count fair, independent draws would give. 1.0 means exactly as many as chance; above 1.0 means more. The bands are the chance bracket (±1 and ±2 standard errors), which narrows as evidence piles up. The line starts once chance predicts at least 5 extreme swings.`;
+  const w = tail.clientWidth, h = 260, P = { l: 34, r: 10, t: 10, b: 24 };
+  tail.setAttribute('viewBox', `0 0 ${w} ${h}`); tail.style.height = h + 'px'; tail.innerHTML = '';
+  const X = i => P.l + (i / (n - 1)) * (w - P.l - P.r);
+  const YMAX = 2.5, Y = v => P.t + (1 - Math.max(0, Math.min(YMAX, v)) / YMAX) * (h - P.t - P.b);
+  const first = L.expected.findIndex(e => e >= MIN_EXPECTED);
+  // chance bands around 1.0: 1 +/- k / sqrt(expected)
+  [2, 1].forEach(k => {
+    let top = '', bot = '';
+    for (let i = first; i < n; i++) {
+      const se = 1 / Math.sqrt(L.expected[i]);
+      top += (i === first ? 'M' : 'L') + X(i).toFixed(1) + ',' + Y(1 + k * se).toFixed(1);
+      bot = 'L' + X(i).toFixed(1) + ',' + Y(1 - k * se).toFixed(1) + bot;
+    }
+    el('path', { d: top + bot + 'Z', fill: css(k === 1 ? '--band1' : '--band2') }, tail);
+  });
+  [0, 0.5, 1, 1.5, 2, 2.5].forEach(v => {
+    el('line', { x1: P.l, x2: w - P.r, y1: Y(v), y2: Y(v), stroke: v === 1 ? css('--axis') : css('--grid') }, tail);
+    el('text', { x: P.l - 6, y: Y(v) + 4, 'text-anchor': 'end' }, tail).textContent = v.toFixed(1);
+  });
+  let lastYear = '';
+  const every = tailScope === 'all' ? 4 : 1;
+  T.ends.forEach((d, i) => {
+    const y = DATA.dates[d].slice(0, 4);
+    if (y !== lastYear && +y % every === 0) el('text', { x: X(i), y: h - 6, 'text-anchor': 'middle' }, tail).textContent = y;
+    lastYear = y;
+  });
+  const ratio = i => L.observed[i] / L.expected[i];
+  let d = '';
+  for (let i = first; i < n; i++) d += (i === first ? 'M' : 'L') + X(i).toFixed(1) + ',' + Y(ratio(i)).toFixed(1);
+  el('path', { d, fill: 'none', stroke: css('--line'), 'stroke-width': 2, 'stroke-linejoin': 'round' }, tail);
+  const cross = el('line', { y1: P.t, y2: h - P.b, stroke: css('--axis'), visibility: 'hidden' }, tail);
+  const dot = el('circle', { r: 4, fill: css('--line'), stroke: css('--surface'), 'stroke-width': 2, visibility: 'hidden' }, tail);
+  const sigmas = i => (ratio(i) - 1) * Math.sqrt(L.expected[i]);
+  tail.onmousemove = e => {
+    const r = tail.getBoundingClientRect();
+    const i = Math.round((e.clientX - r.left - P.l) / (w - P.l - P.r) * (n - 1));
+    if (i < first || i >= n) { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); return hideTip(); }
+    cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i)); cross.setAttribute('visibility', 'visible');
+    dot.setAttribute('cx', X(i)); dot.setAttribute('cy', Y(ratio(i))); dot.setAttribute('visibility', 'visible');
+    showTip(`<b>Through ${DATA.dates[T.ends[i]]}</b><br>swings beyond ±${tailLevel}: ${L.observed[i]} real, ${L.expected[i].toFixed(1)} expected<br>ratio <b>${ratio(i).toFixed(2)}</b> (${fmtZ(sigmas(i))} standard errors)`, e.clientX, e.clientY);
+  };
+  tail.onmouseleave = () => { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); hideTip(); };
+  const last = n - 1;
+  document.getElementById('tailStat').textContent =
+    `${SCOPES[tailScope]}, so far: ${L.observed[last]} swings beyond ±${tailLevel}, where chance predicts ${L.expected[last].toFixed(1)}. Ratio ${ratio(last).toFixed(2)}, ${fmtZ(sigmas(last))} standard errors from 1.0. ` +
+    `Overall tail heaviness (excess kurtosis): ${fmtZ(T.kurtosis)} real vs ${fmtZ(T.kurtosis_expected)} for independent draws (± about ${T.kurtosis_se}).`;
+}
+
+// ---------- table ----------
+function drawTable() {
+  const t = document.getElementById('tbl');
+  t.innerHTML = '<tr><th>ball</th><th>came up</th><th>expected</th><th>swing (z)</th></tr>' +
+    DATA.balls.map(b => `<tr><td>${b.ball}</td><td>${b.count}</td><td>${b.expect}</td><td>${fmtZ(b.z)}</td></tr>`).join('');
+}
+
+function render() {
+  seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === win));
+  sel.value = ball;
+  document.getElementById('legendBar').style.background =
+    `linear-gradient(90deg, ${zColor(-3)}, ${zColor(0)}, ${zColor(3)})`;
+  drawHeat(); drawTrace(); drawSpec(); drawTail();
+}
+if (location.hash === '#era69') tailScope = 'era69';   // link straight to the 69-ball era tracker
+drawTable(); render();
+addEventListener('resize', render);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+</script>
+</body>
+</html>
