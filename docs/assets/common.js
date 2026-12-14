@@ -39,7 +39,7 @@ function setGame(key) {
 const _cache = {};
 async function loadGame(key) {
   if (_cache[key]) return _cache[key];
-  const res = await fetch(`data/${key}.json`);
+  const res = await fetch(`data/${key}.json`, { cache: "no-cache" });   // always ask for the newest data
   const d = await res.json();
   d.draws = d.draws.map(r => ({
     date: r[0], whites: r.slice(1, 6), bonus: r[6],

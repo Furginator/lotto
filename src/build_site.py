@@ -15,7 +15,9 @@ from pathlib import Path
 from ingest import DB_PATH
 
 # constants
-DATA_DIR = Path(__file__).resolve().parent.parent / "docs" / "data"
+SITE_DIR = Path(__file__).resolve().parent.parent / "docs"
+DATA_DIR = SITE_DIR / "data"
+ASSET_LINK = re.compile(r'(assets/(?:site\.css|common\.js))(?:\?v=\d+)?"')   # style/script links in the pages
 GAMES = {
     "powerball": {
         "label": "Powerball", "bonus": "Powerball",
@@ -143,6 +145,22 @@ def load_jackpots(conn: sqlite3.Connection, table: str, date_format: str) -> lis
     return out
 
 
+def stamp_versions(version: str) -> int:
+    """
+    Put ?v=<version> on every page's style and script links, so browsers
+    fetch fresh copies after an update instead of using a saved old one.
+    Returns how many pages were stamped.
+    """
+    count = 0
+    for page in SITE_DIR.glob("*.html"):
+        text = page.read_text(encoding="utf-8")
+        new = ASSET_LINK.sub(rf'\1?v={version}"', text)
+        if new != text:
+            page.write_text(new, encoding="utf-8")
+            count += 1
+    return count
+
+
 # entry point
 if __name__ == "__main__":
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -173,3 +191,5 @@ if __name__ == "__main__":
         path.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
         print(f"{path.name}: {len(data['draws'])} drawings, {len(data['jackpots'])} jackpots, "
               f"{path.stat().st_size / 1024:.0f} KB")
+    version = datetime.now(UTC).strftime("%Y%m%d%H%M")
+    print(f"{stamp_versions(version)} pages stamped with version {version}")
