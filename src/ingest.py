@@ -27,6 +27,7 @@ SOURCES = [
 SQL_FILES = [
     "cln_pb.sql",         # table designs
     "verify_order.sql",
+    "verify_order_data.sql",  # hand-entered video checks
     "tx_transform.sql",   # refill cln_pb from staging
     "ny_transform.sql",
     "mo_transform.sql",

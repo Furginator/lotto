@@ -1,0 +1,2 @@
+-- Hand-entered video checks. Made by src/export_verify.py: edit the database, then re-export.
+-- Empty until the checks are exported from the database that holds them.
