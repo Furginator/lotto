@@ -5,6 +5,9 @@
   --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
   --series-1: #257de0; --band: rgba(102,102,102,0.07);
   --match: #257de0; --match-ink: #ffffff;
+  --white-ball: #ffffff; --white-ball-ink: #191919; --white-ball-edge: #c2c2c2;
+  --pb-ball: #d83a3b; --pb-ink: #ffffff;      /* Powerball red */
+  --mm-ball: #f2a600; --mm-ink: #191919;      /* Mega Ball gold */
   --seq-0: #f4f8fe; --seq-1: #cce3fd; --seq-2: #84b9f3; --seq-3: #338ced; --seq-4: #1b64be; --seq-5: #0e3d7e;
 }
 @media (prefers-color-scheme: dark) {
@@ -14,6 +17,9 @@
     --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
     --series-1: #338ced; --band: rgba(156,156,156,0.10);
     --match: #338ced; --match-ink: #0b0b0b;
+    --white-ball: #f2f2f2; --white-ball-ink: #111111; --white-ball-edge: #f2f2f2;
+    --pb-ball: #e57373; --pb-ink: #111111;    /* softer red for the dark page */
+    --mm-ball: #e3b341; --mm-ink: #111111;
     --seq-0: #1c2230; --seq-1: #0e3d7e; --seq-2: #1757ac; --seq-3: #2370cd; --seq-4: #519ced; --seq-5: #9dc8f7;
   }
 }
@@ -54,9 +60,11 @@ button.plain { background: var(--surface); color: var(--ink); border: 1px solid 
 .error { color: #dc3c3d; margin-top: 8px; }
 .balls { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .ball { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
-        border: 1.5px solid var(--axis); background: var(--surface); font-weight: 600;
+        border: 1.5px solid var(--white-ball-edge); background: var(--white-ball); color: var(--white-ball-ink);
+        font-weight: 600;
         font-variant-numeric: tabular-nums; font-size: 14px; }
-.ball.bonus { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.ball.bonus.pb { background: var(--pb-ball); color: var(--pb-ink); border-color: var(--pb-ball); }
+.ball.bonus.mm { background: var(--mm-ball); color: var(--mm-ink); border-color: var(--mm-ball); }
 .ball.hit { background: var(--match); color: var(--match-ink); border-color: var(--match); }
 .ball.bonus.hit { outline: 3px solid var(--match); outline-offset: 2px; }
 .ball.small { width: 26px; height: 26px; font-size: 12px; }

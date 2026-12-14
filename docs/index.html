@@ -55,7 +55,7 @@ document.querySelectorAll("[data-link]").forEach(a => a.href = a.dataset.link + 
     card.innerHTML = `
       <div class="muted small">${d.label} · latest drawing</div>
       <h2 style="margin:4px 0 10px">${fmtDate(last.date)} ${orderTag(last)}</h2>
-      ${ballsHtml(last)}
+      ${ballsHtml(last, { game: key })}
       <p class="muted small" style="margin:12px 0 0">
         ${jp && jp.jackpot ? `Advertised jackpot ${fmtMoney(jp.jackpot)} · ` : ""}
         ${fmt(d.draws.length)} drawings since ${d.draws[0].date.slice(0, 4)},

@@ -93,7 +93,10 @@ function ballsHtml(draw, opts = {}) {
   const size = opts.small ? " small" : "";
   const whites = order.map(n => `<span class="ball${size}${hits.has(n) ? " hit" : ""}">${n}</span>`).join("");
   const bonusHit = opts.bonusHit ? " hit" : "";
-  return `<span class="balls">${whites}<span class="ball bonus${size}${bonusHit}" title="bonus ball">${draw.bonus}</span></span>`;
+  const game = opts.game || currentGame();
+  const tint = game === "mega_millions" ? "mm" : "pb";   // red Powerball, gold Mega Ball
+  const title = GAMES[game].bonus;
+  return `<span class="balls">${whites}<span class="ball bonus ${tint}${size}${bonusHit}" title="${title}">${draw.bonus}</span></span>`;
 }
 function orderTag(draw) {
   return draw.drop ? `<span class="tag">drop order</span>` : `<span class="tag">sorted</span>`;
