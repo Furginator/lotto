@@ -1,0 +1,164 @@
+// Lotto Lab - shared code for every page. In loving memory of Patricia Furuglyas
+"use strict";
+
+const GAMES = {
+  powerball: { label: "Powerball", bonus: "Powerball" },
+  mega_millions: { label: "Mega Millions", bonus: "Mega Ball" },
+};
+const PAGES = [
+  ["index.html", "Home"],
+  ["check.html", "Check my numbers"],
+  ["number.html", "Number profile"],
+  ["drop.html", "Drop order"],
+  ["jackpots.html", "Jackpots"],
+  ["about.html", "About"],
+];
+const REPO_URL = "https://github.com/Furginator/lotto";
+
+// ---------- which game ----------
+function currentGame() {
+  const fromUrl = new URLSearchParams(location.search).get("game");
+  if (GAMES[fromUrl]) { localStorage.setItem("game", fromUrl); return fromUrl; }
+  const saved = localStorage.getItem("game");
+  return GAMES[saved] ? saved : "powerball";
+}
+
+function setGame(key) {
+  localStorage.setItem("game", key);
+  const url = new URL(location.href);
+  url.searchParams.set("game", key);
+  history.replaceState(null, "", url);
+  document.querySelectorAll("header.site nav a").forEach(a => {
+    a.href = a.dataset.page + "?game=" + key;
+  });
+}
+
+// ---------- data ----------
+const _cache = {};
+async function loadGame(key) {
+  if (_cache[key]) return _cache[key];
+  const res = await fetch(`data/${key}.json`);
+  const d = await res.json();
+  d.draws = d.draws.map(r => ({
+    date: r[0], whites: r.slice(1, 6), bonus: r[6],
+    drop: r[7] == null ? null : r.slice(7, 12), from: r[12],
+  }));
+  d.jackpots = d.jackpots.map(j => ({ date: j[0], jackpot: j[1], won: j[2], mo: j[3] }));
+  d.current = d.rules[d.rules.length - 1];
+  d.maxWhite = Math.max(...d.rules.map(r => r.white_max));
+  d.maxBonus = Math.max(...d.rules.map(r => r.bonus_max));
+  _cache[key] = d;
+  return d;
+}
+
+function ruleFor(d, date) {
+  return d.rules.find(r => r.start <= date && (!r.end || date <= r.end));
+}
+function inRule(draw, rule) {
+  return draw.date >= rule.start && (!rule.end || draw.date <= rule.end);
+}
+function periodName(r) {
+  return `${r.start.slice(0, 4)}–${r.end ? r.end.slice(0, 4) : "now"}`;
+}
+function comb(n, k) {
+  let c = 1;
+  for (let i = 0; i < k; i++) c = c * (n - i) / (i + 1);
+  return Math.round(c);
+}
+
+// ---------- formatting ----------
+const fmt = n => n.toLocaleString("en-US");
+function fmtDate(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+}
+function fmtMoney(millions) {
+  if (millions == null) return "–";
+  return millions >= 1000 ? `$${(millions / 1000).toFixed(2).replace(/\.?0+$/, "")}B` : `$${fmt(Math.round(millions))}M`;
+}
+function median(xs) {
+  const s = xs.filter(x => x != null).sort((a, b) => a - b);
+  if (!s.length) return null;
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+// ---------- ball chips ----------
+function ballsHtml(draw, opts = {}) {
+  const order = opts.sorted || !draw.drop ? draw.whites : draw.drop;
+  const hits = opts.hits || new Set();
+  const size = opts.small ? " small" : "";
+  const whites = order.map(n => `<span class="ball${size}${hits.has(n) ? " hit" : ""}">${n}</span>`).join("");
+  const bonusHit = opts.bonusHit ? " hit" : "";
+  return `<span class="balls">${whites}<span class="ball bonus${size}${bonusHit}" title="bonus ball">${draw.bonus}</span></span>`;
+}
+function orderTag(draw) {
+  return draw.drop ? `<span class="tag">drop order</span>` : `<span class="tag">sorted</span>`;
+}
+
+// ---------- page frame ----------
+function frame(activePage, onGameChange) {
+  const game = currentGame();
+  const nav = PAGES.map(([file, name]) =>
+    `<a data-page="${file}" href="${file}?game=${game}"${file === activePage ? ' aria-current="page"' : ""}>${name}</a>`
+  ).join("");
+  const header = document.createElement("header");
+  header.className = "site";
+  header.innerHTML = `<div class="in">
+      <a class="brand" href="index.html?game=${game}">Lotto Lab</a>
+      <nav>${nav}</nav>
+      ${onGameChange ? `<div class="seg" id="gameSeg">${Object.entries(GAMES).map(([k, g]) =>
+        `<button data-game="${k}" aria-pressed="${k === game}">${g.label}</button>`).join("")}</div>` : ""}
+    </div>`;
+  document.body.prepend(header);
+  if (onGameChange) {
+    header.querySelectorAll("#gameSeg button").forEach(b => b.addEventListener("click", () => {
+      header.querySelectorAll("#gameSeg button").forEach(x => x.setAttribute("aria-pressed", x === b));
+      setGame(b.dataset.game);
+      onGameChange(b.dataset.game);
+    }));
+  }
+  const footer = document.createElement("footer");
+  footer.className = "site";
+  footer.innerHTML = `In loving memory of Patricia Furuglyas ·
+    Not affiliated with any lottery; numbers compiled from public state lottery results ·
+    <a href="${REPO_URL}">Source on GitHub</a>`;
+  document.body.append(footer);
+  const tip = document.createElement("div");
+  tip.className = "tip";
+  tip.id = "tip";
+  document.body.append(tip);
+  return game;
+}
+
+// ---------- tooltip ----------
+function showTip(evt, html) {
+  const tip = document.getElementById("tip");
+  tip.innerHTML = html;
+  tip.style.display = "block";
+  const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = evt.clientX + pad, y = evt.clientY + pad;
+  if (x + w > innerWidth - 8) x = evt.clientX - w - pad;
+  if (y + h > innerHeight - 8) y = evt.clientY - h - pad;
+  tip.style.left = x + "px";
+  tip.style.top = y + "px";
+}
+function hideTip() { document.getElementById("tip").style.display = "none"; }
+
+// ---------- tiny SVG helper ----------
+function svgEl(tag, attrs = {}, text) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  if (text != null) el.textContent = text;
+  return el;
+}
+function niceMax(v) {
+  if (v <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  const n = v / p;
+  const step = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(s => n <= s);
+  return step * p;
+}

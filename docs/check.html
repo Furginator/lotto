@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check my numbers – Lotto Lab</title>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<main>
+  <h1>Check my numbers</h1>
+  <p class="sub">Enter a ticket and see how it would have done against every past drawing.</p>
+
+  <div class="card">
+    <div class="controls" id="inputs"></div>
+    <div class="controls">
+      <button class="primary" id="go">Check</button>
+      <button class="plain" id="rand">Random ticket</button>
+      <button class="plain" id="last">Last drawing's numbers</button>
+    </div>
+    <div class="error" id="err"></div>
+  </div>
+
+  <div id="out"></div>
+</main>
+<script src="assets/common.js"></script>
+<script>
+"use strict";
+let game = frame("check.html", g => {
+  game = g;
+  const u = new URL(location.href);
+  u.searchParams.delete("t");   // a ticket from the other game doesn't carry over
+  history.replaceState(null, "", u);
+  setup();
+});
+let d;
+const TIERS = [[5, 1], [5, 0], [4, 1], [4, 0], [3, 1], [3, 0], [2, 1], [1, 1], [0, 1]];
+const tierName = (w, b) => b ? `${w} + ${d.bonus}` : `${w} white`;
+
+async function setup() {
+  d = await loadGame(game);
+  const r = d.current;
+  document.getElementById("inputs").innerHTML =
+    [1, 2, 3, 4, 5].map(i => `<input type="number" min="1" max="${r.white_max}" aria-label="white ball ${i}" class="w">`).join("") +
+    `<span class="muted">${d.bonus}</span><input type="number" min="1" max="${r.bonus_max}" aria-label="${d.bonus}" id="b">` +
+    `<span class="muted small">current rules: 5 of 1–${r.white_max}, ${d.bonus} 1–${r.bonus_max}</span>`;
+  document.getElementById("out").innerHTML = "";
+  document.getElementById("err").textContent = "";
+  const saved = new URLSearchParams(location.search).get("t");
+  if (saved) { fill(saved.split("-").map(Number)); check(); }
+}
+
+function fill(nums) {
+  document.querySelectorAll("input.w").forEach((el, i) => el.value = nums[i] ?? "");
+  document.getElementById("b").value = nums[5] ?? "";
+}
+
+function readTicket() {
+  const r = d.current;
+  const whites = [...document.querySelectorAll("input.w")].map(el => Number(el.value));
+  const bonus = Number(document.getElementById("b").value);
+  if (whites.some(n => !Number.isInteger(n) || n < 1 || n > r.white_max))
+    return `White balls must be whole numbers from 1 to ${r.white_max}.`;
+  if (new Set(whites).size !== 5) return "The five white balls must all be different.";
+  if (!Number.isInteger(bonus) || bonus < 1 || bonus > r.bonus_max)
+    return `The ${d.bonus} must be a whole number from 1 to ${r.bonus_max}.`;
+  return { whites: whites.sort((a, b) => a - b), bonus };
+}
+
+function check() {
+  const t = readTicket();
+  const err = document.getElementById("err");
+  if (typeof t === "string") { err.textContent = t; return; }
+  err.textContent = "";
+  const url = new URL(location.href);
+  url.searchParams.set("t", [...t.whites, t.bonus].join("-"));
+  history.replaceState(null, "", url);
+
+  const mine = new Set(t.whites);
+  const counts = {}, countsNow = {};
+  const hits = [];
+  for (const dr of d.draws) {
+    const w = dr.whites.filter(n => mine.has(n)).length;
+    const b = dr.bonus === t.bonus ? 1 : 0;
+    const prize = w >= 3 || b;
+    if (!prize) continue;
+    const key = `${w}-${b}`;
+    counts[key] = (counts[key] || 0) + 1;
+    if (inRule(dr, d.current)) countsNow[key] = (countsNow[key] || 0) + 1;
+    hits.push({ dr, w, b });
+  }
+  hits.sort((x, y) => (y.w * 2 + y.b) - (x.w * 2 + x.b) || (y.dr.date > x.dr.date ? 1 : -1));
+  const best = hits[0];
+
+  const tierRows = TIERS.map(([w, b]) => {
+    const k = `${w}-${b}`;
+    return `<tr><td>${tierName(w, b)}</td><td>${fmt(counts[k] || 0)}</td><td>${fmt(countsNow[k] || 0)}</td></tr>`;
+  }).join("");
+
+  const list = hits.filter(h => h.w >= 3 || (h.b && h.w >= 2)).slice(0, 60).map(h => `
+    <tr><td>${fmtDate(h.dr.date)}</td>
+      <td style="text-align:left">${ballsHtml(h.dr, { hits: mine, bonusHit: h.b, small: true, sorted: true })}</td>
+      <td>${tierName(h.w, h.b)}</td></tr>`).join("");
+
+  const sum = t.whites.reduce((a, b) => a + b, 0);
+  document.getElementById("out").innerHTML = `
+    <div class="card">
+      <h2>Your ticket ${ballsHtml({ whites: t.whites, bonus: t.bonus, drop: null }, { small: true })}</h2>
+      <p class="muted small">Checked against ${fmt(d.draws.length)} ${d.label} drawings,
+        ${fmtDate(d.draws[0].date)} to ${fmtDate(d.draws[d.draws.length - 1].date)}.
+        ${best ? `Best result: <b>${tierName(best.w, best.b)}</b> on ${fmtDate(best.dr.date)}.` : "It never matched a prize level."}
+        Older drawings used different rules, so a ticket only counts where its numbers existed.</p>
+      <div class="scroll"><table>
+        <thead><tr><th>Matched</th><th>All drawings</th><th>Since ${d.current.start.slice(0, 4)} (current rules)</th></tr></thead>
+        <tbody>${tierRows}</tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>Closest calls</h2>
+      <p class="muted small">Drawings where it matched 3 or more white balls, or 2 plus the ${d.bonus}. Matches are highlighted.</p>
+      ${list ? `<div class="scroll"><table><thead><tr><th>Date</th><th style="text-align:left">Drawing</th><th>Matched</th></tr></thead><tbody>${list}</tbody></table></div>`
+             : `<p class="muted">None yet.</p>`}
+    </div>
+    <div class="card">
+      <h2>Where your ticket sits</h2>
+      <p class="muted small">Your white balls add up to <b>${sum}</b>. The bars show how often real drawings under the current rules
+        added up to each total. Most land in the middle because most possible tickets do.</p>
+      <div id="sumChart"></div>
+    </div>`;
+  sumChart(sum);
+}
+
+function sumChart(mySum) {
+  const draws = d.draws.filter(x => inRule(x, d.current));
+  const BIN = 10, maxSum = 5 * d.current.white_max;
+  const bins = new Array(Math.ceil((maxSum + 1) / BIN)).fill(0);
+  draws.forEach(x => bins[Math.floor(x.whites.reduce((a, b) => a + b, 0) / BIN)]++);
+  const W = 900, H = 220, m = { l: 40, r: 10, t: 14, b: 28 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const top = niceMax(Math.max(...bins));
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img",
+    "aria-label": `Histogram of white-ball sums; your sum is ${mySum}` });
+  for (const f of [0, 0.5, 1]) {
+    const y = m.t + ih * (1 - f);
+    svg.append(svgEl("line", { x1: m.l, x2: W - m.r, y1: y, y2: y, stroke: "var(--grid)" }));
+    svg.append(svgEl("text", { x: m.l - 6, y: y + 4, "text-anchor": "end" }, fmt(top * f)));
+  }
+  const bw = iw / bins.length;
+  bins.forEach((c, i) => {
+    const h = ih * c / top, x = m.l + i * bw, y = m.t + ih - h;
+    const mine = mySum >= i * BIN && mySum < (i + 1) * BIN;
+    const bar = svgEl("rect", { x: x + 1, y, width: Math.max(bw - 2, 1), height: h, rx: 2,
+      fill: "var(--series-1)", opacity: mine ? 1 : 0.45 });
+    const hit = svgEl("rect", { x, y: m.t, width: bw, height: ih, fill: "transparent" });
+    hit.addEventListener("mousemove", e => showTip(e,
+      `<b>Sum ${i * BIN}–${(i + 1) * BIN - 1}</b><br>${fmt(c)} drawings (${(100 * c / draws.length).toFixed(1)}%)${mine ? "<br>your ticket" : ""}`));
+    hit.addEventListener("mouseleave", hideTip);
+    svg.append(bar, hit);
+    if (i % 5 === 0) svg.append(svgEl("text", { x: x + bw / 2, y: H - 8, "text-anchor": "middle" }, i * BIN));
+  });
+  const mx = m.l + (mySum / BIN) * bw;
+  svg.append(svgEl("line", { x1: mx, x2: mx, y1: m.t - 4, y2: m.t + ih, stroke: "var(--ink)", "stroke-width": 2 }));
+  svg.append(svgEl("text", { x: mx + 5, y: m.t + 6, style: "fill:var(--ink)" }, `you: ${mySum}`));
+  document.getElementById("sumChart").append(svg);
+}
+
+document.getElementById("go").addEventListener("click", check);
+document.getElementById("rand").addEventListener("click", () => {
+  const r = d.current, pool = Array.from({ length: r.white_max }, (_, i) => i + 1);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  fill([...pool.slice(0, 5).sort((a, b) => a - b), 1 + Math.floor(Math.random() * r.bonus_max)]);
+  check();
+});
+document.getElementById("last").addEventListener("click", () => {
+  const last = d.draws[d.draws.length - 1];
+  fill([...last.whites, last.bonus]);
+  check();
+});
+document.addEventListener("keydown", e => { if (e.key === "Enter") check(); });
+setup();
+</script>
+</body>
+</html>

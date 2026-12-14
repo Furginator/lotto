@@ -1,0 +1,85 @@
+/* Lotto Lab - shared styles. In loving memory of Patricia Furuglyas */
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+  --series-1: #257de0; --band: rgba(102,102,102,0.07);
+  --match: #257de0; --match-ink: #ffffff;
+  --seq-0: #f4f8fe; --seq-1: #cce3fd; --seq-2: #84b9f3; --seq-3: #338ced; --seq-4: #1b64be; --seq-5: #0e3d7e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --series-1: #338ced; --band: rgba(156,156,156,0.10);
+    --match: #338ced; --match-ink: #0b0b0b;
+    --seq-0: #1c2230; --seq-1: #0e3d7e; --seq-2: #1757ac; --seq-3: #2370cd; --seq-4: #519ced; --seq-5: #9dc8f7;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink);
+       font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: var(--series-1); }
+header.site { background: var(--surface); border-bottom: 1px solid var(--border); }
+header.site .in { max-width: 1100px; margin: 0 auto; padding: 10px 20px; display: flex;
+                  align-items: center; gap: 18px; flex-wrap: wrap; }
+header.site .brand { font-weight: 700; font-size: 17px; color: var(--ink); text-decoration: none; }
+header.site nav { display: flex; gap: 14px; flex-wrap: wrap; flex: 1; }
+header.site nav a { color: var(--ink2); text-decoration: none; font-size: 14px; padding: 4px 0; }
+header.site nav a[aria-current="page"] { color: var(--ink); border-bottom: 2px solid var(--series-1); }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 20px 60px; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+h2 { font-size: 17px; margin: 0 0 4px; }
+.sub { color: var(--ink2); margin: 0 0 16px; }
+.muted { color: var(--ink2); }
+.small { font-size: 13px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+        padding: 18px; margin-top: 18px; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.grid .card { margin-top: 0; }
+a.card { display: block; color: inherit; text-decoration: none; }
+a.card:hover { border-color: var(--series-1); }
+.controls { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { background: var(--surface); color: var(--ink2); border: 0; padding: 6px 12px;
+              font: inherit; font-size: 14px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+select, input[type=number] { font: inherit; padding: 6px 8px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--ink); }
+input[type=number] { width: 64px; text-align: center; }
+button.primary, button.plain { font: inherit; border-radius: 8px; padding: 7px 14px; cursor: pointer; }
+button.primary { background: var(--series-1); color: #fff; border: 0; }
+button.plain { background: var(--surface); color: var(--ink); border: 1px solid var(--border); }
+.error { color: #dc3c3d; margin-top: 8px; }
+.balls { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ball { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+        border: 1.5px solid var(--axis); background: var(--surface); font-weight: 600;
+        font-variant-numeric: tabular-nums; font-size: 14px; }
+.ball.bonus { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.ball.hit { background: var(--match); color: var(--match-ink); border-color: var(--match); }
+.ball.bonus.hit { outline: 3px solid var(--match); outline-offset: 2px; }
+.ball.small { width: 26px; height: 26px; font-size: 12px; }
+.tag { display: inline-block; font-size: 12px; color: var(--ink2); border: 1px solid var(--border);
+       border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
+.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.tile .v { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tile .k { color: var(--ink2); font-size: 13px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 14px; }
+th, td { padding: 6px 10px; text-align: right; border-bottom: 1px solid var(--grid); }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--ink2); font-weight: 500; }
+.scroll { overflow-x: auto; }
+details { margin-top: 12px; }
+summary { cursor: pointer; color: var(--ink2); }
+svg { display: block; width: 100%; height: auto; }
+svg text { fill: var(--ink2); font-size: 11px; font-family: inherit; }
+.tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink);
+       border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px;
+       box-shadow: 0 4px 14px rgba(0,0,0,0.14); display: none; z-index: 10; white-space: nowrap; }
+.legend { display: flex; align-items: center; gap: 8px; color: var(--ink2); font-size: 12px; margin-top: 8px; }
+.legend .ramp { width: 180px; height: 10px; border-radius: 3px;
+  background: linear-gradient(90deg, var(--seq-0), var(--seq-1), var(--seq-2), var(--seq-3), var(--seq-4), var(--seq-5)); }
+footer.site { max-width: 1100px; margin: 0 auto; padding: 20px; color: var(--ink2); font-size: 13px;
+              border-top: 1px solid var(--border); }

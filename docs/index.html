@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lotto Lab – drawing history, drop order and number tools</title>
+<meta name="description" content="Every Powerball and Mega Millions drawing, the order the balls came out of the machine, and tools to check your numbers.">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<main>
+  <h1>Lotto Lab</h1>
+  <p class="sub">Every Powerball and Mega Millions drawing, the order the balls actually came out of
+    the machine, and tools to explore them.</p>
+
+  <div class="grid" id="latest"></div>
+
+  <h2 style="margin-top:28px">Tools</h2>
+  <div class="grid" style="margin-top:10px">
+    <a class="card" data-link="check.html"><h2>Check my numbers</h2>
+      <p class="muted small">Enter a ticket and see every past drawing it would have won a prize on.</p></a>
+    <a class="card" data-link="number.html"><h2>Number profile</h2>
+      <p class="muted small">How often a number comes up, its longest gaps, where it falls in the drop order, and its
+        most frequent companions.</p></a>
+    <a class="card" data-link="drop.html"><h2>Drop order</h2>
+      <p class="muted small">Which numbers come out first, second, third… a map of every ball and every position.</p></a>
+    <a class="card" data-link="jackpots.html"><h2>Jackpots</h2>
+      <p class="muted small">Advertised jackpots over time, and how rule changes made them grow.</p></a>
+  </div>
+
+  <div class="card">
+    <h2>Why drop order?</h2>
+    <p class="small">Most sites list winning numbers sorted from low to high. That's not how they come out of the
+      machine. Lotto Lab keeps the real drop order wherever a source recorded it, cross-checks sources
+      against each other, and has spot-checked drawings against the broadcast video by hand.
+      <a data-link="about.html">More about the data →</a></p>
+  </div>
+</main>
+<script src="assets/common.js"></script>
+<script>
+"use strict";
+const game = frame("index.html", null);
+document.querySelectorAll("[data-link]").forEach(a => a.href = a.dataset.link + "?game=" + game);
+
+(async () => {
+  const box = document.getElementById("latest");
+  for (const key of Object.keys(GAMES)) {
+    const d = await loadGame(key);
+    const last = d.draws[d.draws.length - 1];
+    const jp = d.jackpots.find(j => j.date === last.date);
+    const withDrop = d.draws.filter(x => x.drop).length;
+    const card = document.createElement("a");
+    card.className = "card";
+    card.href = "check.html?game=" + key;
+    card.innerHTML = `
+      <div class="muted small">${d.label} · latest drawing</div>
+      <h2 style="margin:4px 0 10px">${fmtDate(last.date)} ${orderTag(last)}</h2>
+      ${ballsHtml(last)}
+      <p class="muted small" style="margin:12px 0 0">
+        ${jp && jp.jackpot ? `Advertised jackpot ${fmtMoney(jp.jackpot)} · ` : ""}
+        ${fmt(d.draws.length)} drawings since ${d.draws[0].date.slice(0, 4)},
+        ${fmt(withDrop)} with drop order</p>`;
+    box.append(card);
+  }
+})();
+</script>
+</body>
+</html>

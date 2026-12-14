@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About – Lotto Lab</title>
+<link rel="stylesheet" href="assets/site.css">
+<style> main { max-width: 760px; } .card p, .card li { font-size: 15px; } </style>
+</head>
+<body>
+<main>
+  <h1>About Lotto Lab</h1>
+  <p class="sub">A personal data project: every drawing, kept as close to the real machine record as possible,
+    with tools to explore it.</p>
+
+  <div class="card">
+    <h2>Where the numbers come from</h2>
+    <p>Lotto Lab compiles winning numbers from public results published by three state lotteries, then builds its
+      own database from them:</p>
+    <ul>
+      <li><b>Texas Lottery</b> – numbers in the order they were drawn (drop order).</li>
+      <li><b>New York (data.ny.gov)</b> – the longest history, numbers sorted low to high.</li>
+      <li><b>Missouri Lottery</b> – drop order, advertised jackpots, and Missouri prize-winner counts.</li>
+    </ul>
+    <p class="muted small" id="built"></p>
+  </div>
+
+  <div class="card">
+    <h2>How the data is checked</h2>
+    <ul>
+      <li>Every drawing is compared across sources. Texas and Missouri agree on the drop order of every drawing
+        they share.</li>
+      <li>Where sources disagree, a source with a clean record wins. Two typos found in one state's file
+        (a Mega Millions white ball in 2011 and a Mega Ball in 2022) are corrected this way.</li>
+      <li>Every number is checked against the rules in force that day (how many balls were in the machine).</li>
+      <li>A sample of drawings has been checked by hand against the broadcast video.</li>
+      <li>Drawings with no drop order on record are shown sorted and labelled <span class="tag">sorted</span>.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Rule periods</h2>
+    <p>Both games have changed how many balls are in the machine several times. Lotto Lab tracks each period
+      separately, so a number added in 2015 isn't called "cold" just because it wasn't around in 2010.</p>
+  </div>
+
+  <div class="card">
+    <h2>The fine print</h2>
+    <p>Lotto Lab is not affiliated with, endorsed by, or connected to any lottery. Powerball and Mega Millions are
+      named only to describe the games. Always confirm results with your official state lottery before claiming a prize.</p>
+    <p>The code is open source on <a href="https://github.com/Furginator/lotto">GitHub</a>.</p>
+  </div>
+
+  <div class="card">
+    <h2>In loving memory of Patricia Furuglyas</h2>
+    <p class="muted">A dedication is coming soon.</p>
+  </div>
+</main>
+<script src="assets/common.js"></script>
+<script>
+"use strict";
+frame("about.html", null);
+loadGame("powerball").then(d => document.getElementById("built").textContent = `Data last updated ${d.built}.`);
+</script>
+</body>
+</html>

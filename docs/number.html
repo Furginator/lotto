@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Number profile – Lotto Lab</title>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<main>
+  <h1>Number profile</h1>
+  <p class="sub">Everything about one number: how often it comes up, its gaps, where it falls in the drop order,
+    and which numbers it shows up with.</p>
+  <div class="controls">
+    <div class="seg" id="kindSeg">
+      <button data-kind="white" aria-pressed="true">White ball</button>
+      <button data-kind="bonus" aria-pressed="false" id="bonusBtn">Bonus ball</button>
+    </div>
+    <label>Number <select id="num"></select></label>
+  </div>
+  <div id="out"></div>
+</main>
+<script src="assets/common.js"></script>
+<script>
+"use strict";
+let game = frame("number.html", g => { game = g; setup(); });
+let d, kind = new URLSearchParams(location.search).get("kind") === "bonus" ? "bonus" : "white";
+
+async function setup() {
+  d = await loadGame(game);
+  document.getElementById("bonusBtn").textContent = d.bonus;
+  document.querySelectorAll("#kindSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.kind === kind));
+  const max = kind === "white" ? d.maxWhite : d.maxBonus;
+  const sel = document.getElementById("num");
+  const want = Number(new URLSearchParams(location.search).get("n")) || Number(sel.value) || 1;
+  sel.innerHTML = Array.from({ length: max }, (_, i) => `<option>${i + 1}</option>`).join("");
+  sel.value = Math.min(want, max);
+  render();
+}
+
+function render() {
+  const n = Number(document.getElementById("num").value);
+  const url = new URL(location.href);
+  url.searchParams.set("n", n);
+  url.searchParams.set("kind", kind);
+  history.replaceState(null, "", url);
+
+  const isWhite = kind === "white";
+  const has = dr => isWhite ? dr.whites.includes(n) : dr.bonus === n;
+  const maxOf = r => isWhite ? r.white_max : r.bonus_max;
+  const perDraw = r => isWhite ? 5 / r.white_max : 1 / r.bonus_max;
+  const ballName = isWhite ? `white ball ${n}` : `${d.bonus} ${n}`;
+
+  // drawings where this number was in the machine
+  const eligible = d.draws.filter(dr => n <= maxOf(ruleFor(d, dr.date)));
+  const appearances = eligible.filter(has);
+  let longest = 0, gap = 0, longestEnd = null;
+  for (const dr of eligible) {
+    if (has(dr)) { gap = 0; continue; }
+    gap++;
+    if (gap > longest) { longest = gap; longestEnd = dr.date; }
+  }
+  const current = gap;
+  const last = appearances[appearances.length - 1];
+
+  const rows = d.rules.map(r => {
+    const draws = d.draws.filter(dr => inRule(dr, r));
+    if (!draws.length) return "";
+    if (n > maxOf(r)) return `<tr><td>${periodName(r)}</td><td>1–${r.white_max} / 1–${r.bonus_max}</td><td>${fmt(draws.length)}</td><td colspan="3" class="muted">not in the machine</td></tr>`;
+    const seen = draws.filter(has).length, fair = draws.length * perDraw(r);
+    return `<tr><td>${periodName(r)}</td><td>1–${r.white_max} / 1–${r.bonus_max}</td><td>${fmt(draws.length)}</td>
+      <td>${fmt(seen)}</td><td>${fair.toFixed(1)}</td><td>${(seen / fair).toFixed(2)}×</td></tr>`;
+  }).join("");
+
+  const nowDraws = d.draws.filter(dr => inRule(dr, d.current));
+  const nowSeen = nowDraws.filter(has).length;
+  const nowFair = nowDraws.length * perDraw(d.current);
+
+  let companions = "";
+  if (isWhite) {
+    const c = {};
+    appearances.forEach(dr => dr.whites.forEach(m => { if (m !== n) c[m] = (c[m] || 0) + 1; }));
+    companions = Object.entries(c).sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 10)
+      .map(([m, k]) => `<a href="number.html?game=${game}&kind=white&n=${m}" style="text-decoration:none;color:inherit">
+        <span class="ball small">${m}</span></a> <span class="muted small">${k}×</span>`).join(" &nbsp; ");
+  }
+
+  const recent = appearances.slice(-8).reverse().map(dr =>
+    `<tr><td>${fmtDate(dr.date)}</td><td style="text-align:left">${ballsHtml(dr, { small: true,
+      hits: isWhite ? new Set([n]) : new Set(), bonusHit: !isWhite })} ${orderTag(dr)}</td></tr>`).join("");
+
+  document.getElementById("out").innerHTML = `
+    <div class="tiles">
+      <div class="tile"><div class="v">${fmt(appearances.length)}</div><div class="k">times drawn as ${esc(ballName)}</div></div>
+      <div class="tile"><div class="v">${fmt(nowSeen)} <span class="muted small">/ ${nowFair.toFixed(1)} fair</span></div>
+        <div class="k">since ${d.current.start.slice(0, 4)} (current rules)</div></div>
+      <div class="tile"><div class="v">${last ? fmtDate(last.date) : "–"}</div><div class="k">last drawn · ${fmt(current)} drawings ago</div></div>
+      <div class="tile"><div class="v">${fmt(longest)}</div><div class="k">longest gap (drawings)${longestEnd ? `, ended after ${fmtDate(longestEnd)}` : ""}</div></div>
+    </div>
+    <div class="card">
+      <h2>By rule period</h2>
+      <p class="muted small">The games changed how many balls are in the machine several times. "Fair share" is how often
+        the number would come up if every ball had the same chance in that period.</p>
+      <div class="scroll"><table><thead><tr><th>Period</th><th>White / ${esc(d.bonus)}</th><th>Drawings</th>
+        <th>Times drawn</th><th>Fair share</th><th>Ratio</th></tr></thead><tbody>${rows}</tbody></table></div>
+    </div>
+    ${isWhite ? `<div class="card"><h2>Where it falls in the drop order</h2>
+      <p class="muted small" id="dropNote"></p><div id="dropChart"></div>
+      <details><summary>Table</summary><div id="dropTable"></div></details></div>
+    <div class="card"><h2>Most frequent companions</h2>
+      <p class="muted small">White balls drawn in the same drawing as ${n}, all time.</p>${companions}</div>` : ""}
+    <div class="card"><h2>Most recent appearances</h2>
+      <div class="scroll"><table><tbody>${recent}</tbody></table></div></div>`;
+  if (isWhite) dropChart(n);
+}
+
+function dropChart(n) {
+  const draws = d.draws.filter(dr => dr.drop && dr.drop.includes(n));
+  const pos = [0, 0, 0, 0, 0];
+  draws.forEach(dr => pos[dr.drop.indexOf(n)]++);
+  const fair = draws.length / 5;
+  document.getElementById("dropNote").textContent =
+    `In the ${fmt(draws.length)} drawings with a known drop order where ${n} came out, which ball was it? ` +
+    `The line marks a fair share (${fair.toFixed(1)} each).`;
+  const W = 1000, H = 220, m = { l: 40, r: 10, t: 18, b: 28 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const top = niceMax(Math.max(...pos, fair));
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Drop positions of ball ${n}` });
+  for (const f of [0, 0.5, 1]) {
+    const y = m.t + ih * (1 - f);
+    svg.append(svgEl("line", { x1: m.l, x2: W - m.r, y1: y, y2: y, stroke: "var(--grid)" }));
+    svg.append(svgEl("text", { x: m.l - 6, y: y + 4, "text-anchor": "end" }, fmt(top * f)));
+  }
+  const names = ["1st out", "2nd out", "3rd out", "4th out", "5th out"];
+  const slot = iw / 5, bw = Math.min(56, slot * 0.6);
+  pos.forEach((c, i) => {
+    const h = ih * c / top, cx = m.l + slot * (i + 0.5);
+    svg.append(svgEl("rect", { x: cx - bw / 2, y: m.t + ih - h, width: bw, height: h, rx: 4, fill: "var(--series-1)" }));
+    svg.append(svgEl("text", { x: cx, y: m.t + ih - h - 4, "text-anchor": "middle", style: "fill:var(--ink)" }, c));
+    svg.append(svgEl("text", { x: cx, y: H - 8, "text-anchor": "middle" }, names[i]));
+    const hit = svgEl("rect", { x: cx - slot / 2, y: m.t, width: slot, height: ih, fill: "transparent" });
+    hit.addEventListener("mousemove", e => showTip(e, `<b>${n}, ${names[i]}</b><br>${c} times (fair share ${fair.toFixed(1)})`));
+    hit.addEventListener("mouseleave", hideTip);
+    svg.append(hit);
+  });
+  const fy = m.t + ih * (1 - fair / top);
+  svg.append(svgEl("line", { x1: m.l, x2: W - m.r, y1: fy, y2: fy, stroke: "var(--ink2)", "stroke-dasharray": "4 4" }));
+  const el = document.getElementById("dropChart");
+  el.innerHTML = "";
+  el.append(svg);
+  document.getElementById("dropTable").innerHTML = `<table><thead><tr><th>Position</th><th>Times</th></tr></thead><tbody>${
+    pos.map((c, i) => `<tr><td>${names[i]}</td><td>${c}</td></tr>`).join("")}</tbody></table>`;
+}
+
+document.getElementById("num").addEventListener("change", render);
+document.querySelectorAll("#kindSeg button").forEach(b => b.addEventListener("click", () => {
+  kind = b.dataset.kind;
+  const url = new URL(location.href);
+  url.searchParams.delete("n");
+  history.replaceState(null, "", url);
+  setup();
+}));
+setup();
+</script>
+</body>
+</html>

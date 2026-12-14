@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drop order – Lotto Lab</title>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<main>
+  <h1>Drop order</h1>
+  <p class="sub">The order the white balls came out of the machine. Each square counts how many times a number
+    came out in that position.</p>
+  <div class="controls">
+    <label>Rule period <select id="period"></select></label>
+    <span class="muted small" id="count"></span>
+  </div>
+  <div class="card">
+    <div class="scroll"><div id="heat" style="min-width:760px"></div></div>
+    <div class="legend"><span id="lo"></span><span class="ramp"></span><span id="hi"></span>
+      <span style="margin-left:10px">times out in that position</span></div>
+  </div>
+  <div class="grid" style="margin-top:18px">
+    <div class="card"><h2>Most often first out</h2><div id="first"></div></div>
+    <div class="card"><h2>Least often first out</h2><div id="firstLow"></div></div>
+  </div>
+  <details class="card"><summary>Full table</summary><div class="scroll" id="table"></div></details>
+</main>
+<script src="assets/common.js"></script>
+<script>
+"use strict";
+let game = frame("drop.html", g => { game = g; setup(); });
+let d;
+const POS = ["1st", "2nd", "3rd", "4th", "5th"];
+
+async function setup() {
+  d = await loadGame(game);
+  const sel = document.getElementById("period");
+  const periods = d.rules.filter(r => d.draws.some(dr => dr.drop && inRule(dr, r)));
+  sel.innerHTML = periods.map(r => `<option value="${r.start}">${periodName(r)} · balls 1–${r.white_max}</option>`).reverse().join("");
+  render();
+}
+
+function render() {
+  const r = d.rules.find(x => x.start === document.getElementById("period").value);
+  const draws = d.draws.filter(dr => dr.drop && inRule(dr, r));
+  const N = r.white_max;
+  const grid = Array.from({ length: 5 }, () => new Array(N + 1).fill(0));
+  draws.forEach(dr => dr.drop.forEach((n, p) => grid[p][n]++));
+  const fair = draws.length / N;
+  document.getElementById("count").textContent =
+    `${fmt(draws.length)} drawings with drop order · fair share ${fair.toFixed(1)} per square`;
+
+  let lo = Infinity, hi = 0;
+  for (let p = 0; p < 5; p++) for (let n = 1; n <= N; n++) { lo = Math.min(lo, grid[p][n]); hi = Math.max(hi, grid[p][n]); }
+  document.getElementById("lo").textContent = lo;
+  document.getElementById("hi").textContent = hi;
+  const steps = ["--seq-0", "--seq-1", "--seq-2", "--seq-3", "--seq-4", "--seq-5"];
+  const colorOf = c => `var(${steps[Math.min(5, Math.floor(6 * (c - lo) / (hi - lo + 1e-9)))]})`;
+
+  const cell = 13, gap = 2, m = { l: 44, t: 8, b: 22 };
+  const W = m.l + N * (cell + gap), H = m.t + 5 * (cell + gap) + m.b;
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Heatmap of ball number by drop position" });
+  for (let p = 0; p < 5; p++) {
+    svg.append(svgEl("text", { x: m.l - 6, y: m.t + p * (cell + gap) + cell - 2, "text-anchor": "end" }, POS[p] + " out"));
+    for (let n = 1; n <= N; n++) {
+      const c = grid[p][n];
+      const rect = svgEl("rect", { x: m.l + (n - 1) * (cell + gap), y: m.t + p * (cell + gap),
+        width: cell, height: cell, rx: 2, fill: colorOf(c) });
+      rect.addEventListener("mousemove", e => showTip(e,
+        `<b>Ball ${n}, ${POS[p]} out</b><br>${c} times (fair share ${fair.toFixed(1)})`));
+      rect.addEventListener("mouseleave", hideTip);
+      rect.addEventListener("click", () => location.href = `number.html?game=${game}&kind=white&n=${n}`);
+      rect.style.cursor = "pointer";
+      svg.append(rect);
+    }
+  }
+  for (let n = 1; n <= N; n++) if (n === 1 || n % 5 === 0)
+    svg.append(svgEl("text", { x: m.l + (n - 1) * (cell + gap) + cell / 2, y: H - 6, "text-anchor": "middle" }, n));
+  const heat = document.getElementById("heat");
+  heat.innerHTML = "";
+  heat.append(svg);
+
+  const firsts = Array.from({ length: N }, (_, i) => [i + 1, grid[0][i + 1]]);
+  const chip = ([n, c]) => `<a href="number.html?game=${game}&kind=white&n=${n}" style="text-decoration:none;color:inherit">
+    <span class="ball small">${n}</span></a> <span class="muted small">${c}×</span>`;
+  document.getElementById("first").innerHTML = [...firsts].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 8).map(chip).join(" &nbsp; ");
+  document.getElementById("firstLow").innerHTML = [...firsts].sort((a, b) => a[1] - b[1] || a[0] - b[0]).slice(0, 8).map(chip).join(" &nbsp; ");
+
+  document.getElementById("table").innerHTML = `<table><thead><tr><th>Ball</th>${POS.map(p => `<th>${p} out</th>`).join("")}<th>Total</th></tr></thead><tbody>${
+    Array.from({ length: N }, (_, i) => i + 1).map(n => `<tr><td>${n}</td>${grid.map(row => `<td>${row[n]}</td>`).join("")}<td>${
+      grid.reduce((a, row) => a + row[n], 0)}</td></tr>`).join("")}</tbody></table>`;
+}
+
+document.getElementById("period").addEventListener("change", render);
+setup();
+</script>
+</body>
+</html>
