@@ -32,6 +32,7 @@ COLUMNS = {   # form question -> column name in lotto.db
     "game": "game",
     "draw date": "draw_date",
     "drop order": "drop_order",
+    "draw order": "drop_order",
     "reporter id": "reporter",
 }
 GAME_NAMES = {"powerball": "powerball", "mega_millions": "mega_millions", "mega millions": "mega_millions"}
