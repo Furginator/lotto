@@ -11,7 +11,7 @@ from ingest import DB_PATH, SQL_DIR
 
 # Constants
 OUT_PATH = SQL_DIR / "verify_order_data.sql"
-COLUMNS = ["draw_date", "drawing", "method", "n1", "n2", "n3", "n4", "n5", "pb", "checked_on", "note"]
+COLUMNS = ["game", "draw_date", "drawing", "method", "n1", "n2", "n3", "n4", "n5", "pb", "checked_on", "note"]
 
 
 # Functions
@@ -38,7 +38,7 @@ def export(rows: list[tuple]) -> str:
 if __name__ == "__main__":
     conn = connect(DB_PATH)
     rows = conn.execute(
-        f"SELECT {', '.join(COLUMNS)} FROM verify_order ORDER BY draw_date, drawing, method"
+        f"SELECT {', '.join(COLUMNS)} FROM verify_order ORDER BY game, draw_date, drawing, method"
     ).fetchall()
     conn.close()
 

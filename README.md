@@ -29,6 +29,7 @@ python src/ingest.py              # download sources, build data/sql/lotto.db
 python src/fetch_videos.py        # optional: official drawing videos (needs YOUTUBE_API_KEY)
 python src/fetch_reports.py       # optional: viewer drop-order reports (needs REPORTS_CSV_URL)
 python src/build_site.py          # export the website data to docs/data/
+python src/review.py              # optional: review station, check drawings against their videos
 ```
 
 To preview the site locally, run `python -m http.server -d docs` and open http://localhost:8000.

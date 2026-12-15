@@ -1,4 +1,5 @@
 CREATE TABLE IF NOT EXISTS verify_order (
+    game        TEXT     NOT NULL DEFAULT 'powerball',  -- 'powerball' or 'mega_millions'
     draw_date   TEXT     NOT NULL,  -- 'YYYY-MM-DD', same format as cln_pb
     drawing     TEXT     NOT NULL,  -- 'main' or 'double_play'
     method      TEXT     NOT NULL,  -- 'human' or 'vision'
@@ -10,5 +11,5 @@ CREATE TABLE IF NOT EXISTS verify_order (
     pb          INTEGER  NOT NULL,
     checked_on  TEXT,            	-- date you checked it (optional)
     note        TEXT,            	-- free text (optional)
-    PRIMARY KEY (draw_date, drawing, method)
+    PRIMARY KEY (game, draw_date, drawing, method)
 );

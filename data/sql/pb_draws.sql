@@ -35,7 +35,7 @@ candidates AS (
 	SELECT draw_date, drawing, n1, n2, n3, n4, n5,
 		'video' AS order_from, 1 AS priority
 	FROM verify_order
-	WHERE method = 'human'
+	WHERE method = 'human' AND game = 'powerball'
 	
 	UNION ALL
 	

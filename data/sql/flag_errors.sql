@@ -12,7 +12,7 @@ FROM (
 	HAVING SUM(ball_order = 'drawn') = 0
 ) AS x
 LEFT JOIN verify_order AS v
-  ON v.draw_date = x.draw_date AND v.drawing = x.drawing
+  ON v.draw_date = x.draw_date AND v.drawing = x.drawing AND v.game = 'powerball'
 WHERE v.draw_date IS NULL
 
 
@@ -23,7 +23,7 @@ SELECT v.draw_date, v.drawing,
        c.source || ': ' || c.n1 || ' ' || c.n2 || ' ' || c.n3 || ' ' || c.n4 || ' ' || c.n5 AS detail
 FROM verify_order AS v
 JOIN cln_pb AS c
-  ON c.draw_date = v.draw_date AND c.drawing = v.drawing
+  ON c.draw_date = v.draw_date AND c.drawing = v.drawing AND v.game = 'powerball'
 WHERE (c.ball_order = 'drawn'
   AND (c.n1 <> v.n1 OR c.n2 <> v.n2 OR c.n3 <> v.n3 OR c.n4 <> v.n4 OR c.n5 <> v.n5))
   OR c.pb <> v.pb

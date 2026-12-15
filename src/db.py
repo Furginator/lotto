@@ -29,6 +29,13 @@ def load_file(conn: sqlite3.Connection, file_path: Path, header_row: int | None)
     return table
 
 
+def add_column_if_missing(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+    """Add a column to an existing table, unless it's already there (SQLite has no ADD COLUMN IF NOT EXISTS)."""
+    have = [row[1] for row in conn.execute(f"PRAGMA table_info({table})")]
+    if column not in have:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
 def run_sql_file(conn: sqlite3.Connection, sql_path: Path) -> None:
     """Run every statement in a .sql file."""
     conn.executescript(sql_path.read_text(encoding="utf-8"))

@@ -23,13 +23,13 @@ GAMES = {
         "label": "Powerball", "bonus": "Powerball",
         "draws": "pb_draws", "rules": "pb_rules", "bonus_max": "pb_max",
         "mo_table": "stg_mo_pb", "mo_date": "%d-%m-%Y",
-        "clean": "cln_pb", "main_only": "AND drawing = 'main'", "checks": True,
+        "clean": "cln_pb", "main_only": "AND drawing = 'main'",
     },
     "mega_millions": {
         "label": "Mega Millions", "bonus": "Mega Ball",
         "draws": "mm_draws", "rules": "mm_rules", "bonus_max": "mb_max",
         "mo_table": "stg_mo_mm", "mo_date": "%d-%b-%y",
-        "clean": "cln_mm", "main_only": "", "checks": False,   # no MM video checks yet
+        "clean": "cln_mm", "main_only": "",
     },
 }
 # Verification rules: the owner's video check plus REPORTS_NEEDED matching viewer reports.
@@ -67,13 +67,13 @@ def load_source_orders(conn: sqlite3.Connection, table: str, main_only: str) -> 
     return orders
 
 
-def load_owner_checks(conn: sqlite3.Connection) -> dict[str, list[int]]:
+def load_owner_checks(conn: sqlite3.Connection, game: str) -> dict[str, list[int]]:
     """The owner's own video checks of main drawings: {date: [drop order]}."""
     rows = conn.execute("""
         SELECT draw_date, n1, n2, n3, n4, n5
         FROM verify_order
-        WHERE drawing = 'main'
-    """).fetchall()
+        WHERE drawing = 'main' AND game = ?
+    """, (game,)).fetchall()
     return {r[0]: [int(b) for b in r[1:]] for r in rows}
 
 
@@ -194,7 +194,7 @@ if __name__ == "__main__":
     for key, game in GAMES.items():
         draws = load_draws(conn, game["draws"])
         sources = load_source_orders(conn, game["clean"], game["main_only"])
-        checks = load_owner_checks(conn) if game["checks"] else {}
+        checks = load_owner_checks(conn, key)
         videos = load_videos(conn, key)
         viewer = load_viewer_reports(conn, key)
         for row in draws:

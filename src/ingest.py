@@ -8,7 +8,7 @@ In loving memory of Patricia Furuglyas
 import urllib.request
 from pathlib import Path
 
-from db import connect, load_file, run_sql_file
+from db import add_column_if_missing, connect, load_file, run_sql_file
 
 # Data sources: (game, file name, url, header_row)
 SOURCES = [
@@ -88,6 +88,8 @@ if __name__ == "__main__":
     for name in SQL_FILES:
         run_sql_file(conn, SQL_DIR / name)
         print(name)
+        if name == "verify_order.sql":   # databases made before the game column existed
+            add_column_if_missing(conn, "verify_order", "game", "TEXT NOT NULL DEFAULT 'powerball'")
 
     # save and close
     conn.commit()
