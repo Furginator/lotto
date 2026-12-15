@@ -88,6 +88,20 @@ def load_videos(conn: sqlite3.Connection, game: str) -> dict[str, str]:
     return dict(rows)
 
 
+def load_viewer_reports(conn: sqlite3.Connection, game: str) -> dict[str, list[list[int]]]:
+    """Viewer reports that count, for each main drawing: {date: [drop order, ...]}. Empty if none fetched yet."""
+    exists = conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'viewer_reports'").fetchone()
+    if not exists:
+        return {}
+    rows = conn.execute(
+        "SELECT draw_date, n1, n2, n3, n4, n5 FROM viewer_reports WHERE game = ? AND counted = 1", (game,)
+    ).fetchall()
+    reports: dict[str, list[list[int]]] = {}
+    for date, *balls in rows:
+        reports.setdefault(date, []).append([int(b) for b in balls])
+    return reports
+
+
 def verify_status(sources: dict, check: list[int] | None, reports: list[list[int]]) -> str:
     """
     'verified'  : owner's check + REPORTS_NEEDED viewer reports agree (and any source agrees)
@@ -182,11 +196,12 @@ if __name__ == "__main__":
         sources = load_source_orders(conn, game["clean"], game["main_only"])
         checks = load_owner_checks(conn) if game["checks"] else {}
         videos = load_videos(conn, key)
+        viewer = load_viewer_reports(conn, key)
         for row in draws:
             date = row[0]
             src = sources.get(date, {})
             check = checks.get(date)
-            reports: list[list[int]] = []          # viewer reports: none collected yet
+            reports = viewer.get(date, [])
             row += [src.get("tx"), src.get("mo"), check, len(reports),
                     verify_status(src, check, reports), videos.get(date)]
         data = {

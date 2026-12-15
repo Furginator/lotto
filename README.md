@@ -27,6 +27,7 @@ python -m venv .venv
 pip install -r requirements.txt   # install the torch build for your GPU separately
 python src/ingest.py              # download sources, build data/sql/lotto.db
 python src/fetch_videos.py        # optional: official drawing videos (needs YOUTUBE_API_KEY)
+python src/fetch_reports.py       # optional: viewer drop-order reports (needs REPORTS_CSV_URL)
 python src/build_site.py          # export the website data to docs/data/
 ```
 
