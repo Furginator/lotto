@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Drawing replay – Lotto Lab</title>
-<link rel="stylesheet" href="assets/site.css?v=202612141632">
+<link rel="stylesheet" href="assets/site.css?v=202612151900">
 </head>
 <body>
 <main>
@@ -18,11 +18,13 @@
   </div>
   <div id="out"></div>
 </main>
-<script src="assets/common.js?v=202612141632"></script>
+<script src="assets/common.js?v=202612151900"></script>
 <script>
 "use strict";
 let game = frame("drawing.html", g => { game = g; setup(); });
 let d, idx = 0, timers = [];
+// report mode: hide every recorded order until the viewer has made their own report
+let blind = new URLSearchParams(location.search).get("report") === "1";
 const POS = ["1st", "2nd", "3rd", "4th", "5th"];
 
 async function setup() {
@@ -59,10 +61,13 @@ function render() {
   document.getElementById("prev").disabled = idx === 0;
   document.getElementById("next").disabled = idx === d.draws.length - 1;
 
-  const order = dr.drop || dr.whites;
-  const known = !!dr.drop;
-  const tint = game === "mega_millions" ? "mm" : "pb";
   const verified = dr.status === "verified";
+  const hide = blind && !verified;                 // report mode hides the recorded order
+  const order = hide ? [...dr.whites].sort((a, b) => a - b) : (dr.drop || dr.whites);
+  const known = !hide && !!dr.drop;
+  const tint = game === "mega_millions" ? "mm" : "pb";
+  if (blind) url.searchParams.set("report", "1"); else url.searchParams.delete("report");
+  history.replaceState(null, "", url);
   const needed = d.reports_needed;
 
   document.getElementById("out").innerHTML = `
@@ -75,9 +80,11 @@ function render() {
         ${order.map((n, i) => `<div><span class="ball">${n}</span><div class="slot">${known ? POS[i] + " out" : "&nbsp;"}</div></div>`).join("")}
         <div><span class="ball bonus ${tint}">${dr.bonus}</span><div class="slot">${esc(d.bonus)}</div></div>
       </div>
-      <p class="muted small" style="margin:12px 0 0">${known
-        ? `Drop order from ${({ tx: "the Texas Lottery", mo: "the Missouri Lottery", video: "a video check" })[dr.from] || dr.from}.`
-        : "No drop order on record for this drawing, so the balls are shown sorted. You can help by watching the video."}</p>
+      <p class="muted small" style="margin:12px 0 0">${hide
+        ? "Report mode: the recorded drop order is hidden until you've made your report, so your answer is truly independent. The balls are shown sorted."
+        : known
+          ? `Drop order from ${({ tx: "the Texas Lottery", mo: "the Missouri Lottery", video: "a video check" })[dr.from] || dr.from}.`
+          : "No drop order on record for this drawing, so the balls are shown sorted. You can help by watching the video."}</p>
       <div class="controls" style="margin-bottom:0">
         <button class="plain" id="again">↻ Replay</button>
         <a class="plain" style="padding:7px 14px;border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--ink)"
@@ -103,6 +110,9 @@ function render() {
     <div class="card big-check"><span class="mark">✓</span>
       <div><h2>Verified</h2><p class="muted small" style="margin:0">${STATUS.verified.text}</p></div></div>` : ""}
 
+    ${hide ? `
+    <div class="card"><h2>What's on record</h2>
+      <p class="muted small">Hidden until you've made your report.</p></div>` : `
     <div class="card">
       <h2>What's on record</h2>
       <div class="scroll"><table class="orders stack"><tbody>
@@ -113,9 +123,15 @@ function render() {
       </tbody></table></div>
       <p class="muted small">${STATUS[dr.status].text} A drawing is verified when the site owner's video check and
         ${needed} independent viewer reports all agree with each other and with any state record.</p>
-    </div>
+    </div>`}
 
-    ${verified ? "" : `
+    ${verified ? "" : !blind ? `
+    <div class="card" id="report">
+      <h2>Report the drop order</h2>
+      <p class="muted small">Help verify this drawing: watch the official video and record the order the balls came out.
+        Report mode hides the recorded order so your answer is independent.</p>
+      <button class="primary" id="startReport">Report this drawing</button>
+    </div>` : `
     <div class="card" id="report">
       <h2>Report the drop order</h2>
       <p class="muted small">Watch the official video, then click the white balls below in the order they came out.</p>
@@ -125,9 +141,11 @@ function render() {
       <div class="balls" id="mine" style="min-height:34px"></div>
       <div class="controls" style="margin-bottom:0">
         <button class="plain" id="undo">Undo</button>
-        <button class="primary" id="submit" disabled title="Reporting opens soon">Submit (opening soon)</button>
+        <button class="primary" id="submit" disabled>${reportingOpen() ? "Submit report" : "Submit (opening soon)"}</button>
       </div>
-      <p class="muted small">Reports aren't being collected yet. This is a preview of how it will work.</p>
+      <p class="muted small" id="reportNote">${reportingOpen()
+        ? "Submitting opens a short Google Form with your answer filled in. Press Submit there to send it. No name or email is collected."
+        : "Reports aren't being collected yet. This is a preview of how it will work."}</p>
     </div>`}`;
 
   // drop animation
@@ -141,9 +159,17 @@ function render() {
   play();
   document.getElementById("again").addEventListener("click", play);
 
+  const start = document.getElementById("startReport");
+  if (start) start.addEventListener("click", () => {
+    blind = true;
+    render();
+    document.getElementById("report").scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+
   // report picker
-  if (!verified) {
+  if (hide) {
     const picked = [];
+    const submit = document.getElementById("submit");
     const draw = () => {
       document.getElementById("mine").innerHTML = picked.map((n, i) =>
         `<span title="${POS[i]} out" class="ball">${n}</span>`).join("");
@@ -151,11 +177,28 @@ function render() {
         b.disabled = picked.includes(Number(b.dataset.n));
         b.style.opacity = b.disabled ? 0.3 : 1;
       });
+      submit.disabled = !(reportingOpen() && picked.length === 5);
     };
     document.querySelectorAll("#pick .ball").forEach(b => b.addEventListener("click", () => {
       if (picked.length < 5) { picked.push(Number(b.dataset.n)); draw(); }
     }));
     document.getElementById("undo").addEventListener("click", () => { picked.pop(); draw(); });
+    submit.addEventListener("click", () => {
+      if (submit.disabled) return;
+      window.open(reportUrl(game, dr.date, picked), "_blank", "noopener");
+      const answer = [...picked];
+      blind = false;          // the report is made: show what's on record
+      render();
+      const mine = answer.join(" ");
+      const theirs = (dr.drop || []).join(" ");
+      document.getElementById("report")?.remove();
+      document.getElementById("out").insertAdjacentHTML("beforeend", `
+        <div class="card"><h2>Thanks!</h2>
+          <p class="small">Finish by pressing <b>Submit</b> on the Google Form that just opened.
+          You reported <b>${mine}</b>.${theirs ? (mine === theirs
+            ? " That matches the state lottery's record."
+            : " That's different from the state lottery's record, so this drawing will get a closer look.") : ""}</p></div>`);
+    });
   }
 }
 

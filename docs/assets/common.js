@@ -129,6 +129,39 @@ function videoLink(game, date, videoId) {
     : "https://www.megamillions.com/Winning-Numbers/Previous-Drawings.aspx";
 }
 
+// ---------- viewer reports (Google Form, opened pre-filled) ----------
+// Fill these in from the form's "Get pre-filled link". Until then, reporting stays switched off.
+const REPORT_FORM = {
+  url: "https://docs.google.com/forms/d/e/1FAIpQLSeRefM3tfIf7anEF3FVXlp7CHXqdSzJU_5KGRUil3w9MmEEhQ/viewform",
+  fields: {               // the entry.<number> name of each question
+    game: "entry.1793786900",
+    date: "entry.597097114",
+    order: "entry.1522219033",
+    reporter: "entry.748220162",
+  },
+};
+function reportingOpen() {
+  return !!(REPORT_FORM.url && Object.values(REPORT_FORM.fields).every(Boolean));
+}
+function reporterId() {
+  // an anonymous random ID kept in this browser, so repeat reports count once
+  let id = localStorage.getItem("reporter");
+  if (!id) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem("reporter", id);
+  }
+  return id;
+}
+function reportUrl(game, date, order) {
+  const f = REPORT_FORM.fields;
+  const params = new URLSearchParams({ usp: "pp_url" });
+  params.set(f.game, game);
+  params.set(f.date, date);
+  params.set(f.order, order.join(" "));
+  params.set(f.reporter, reporterId());
+  return `${REPORT_FORM.url}?${params}`;
+}
+
 // ---------- page frame ----------
 function frame(activePage, onGameChange) {
   const game = currentGame();

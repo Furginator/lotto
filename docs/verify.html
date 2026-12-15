@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Help verify – Lotto Lab</title>
-<link rel="stylesheet" href="assets/site.css?v=202612141632">
+<link rel="stylesheet" href="assets/site.css?v=202612151900">
 </head>
 <body>
 <main>
@@ -43,7 +43,7 @@
     </div>
   </div>
 </main>
-<script src="assets/common.js?v=202612141632"></script>
+<script src="assets/common.js?v=202612151900"></script>
 <script>
 "use strict";
 let game = frame("verify.html", g => { game = g; setup(); });
@@ -90,7 +90,8 @@ function more() {
       <td style="text-align:left">${ballsHtml(x, { small: true })}</td>
       <td style="text-align:left">${statusBadge(x)}${x.reports ? ` <span class="muted small">${x.reports}/${d.reports_needed}</span>` : ""}${
         x.video ? ` <span class="tag">▶ video</span>` : ""}</td>
-      <td><a href="drawing.html?game=${game}&date=${x.date}">${x.status === "verified" ? "Replay" : "Watch &amp; report"} →</a></td></tr>`).join(""));
+      <td><a href="drawing.html?game=${game}&date=${x.date}${x.status === "verified" ? "" : "&report=1"}">${
+        x.status === "verified" ? "Replay" : "Watch &amp; report"} →</a></td></tr>`).join(""));
   document.getElementById("shown").textContent = `${fmt(shown)} of ${fmt(list.length)} shown`;
   document.getElementById("more").style.display = shown < list.length ? "" : "none";
 }
