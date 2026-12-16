@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Combo finder – Lotto Lab</title>
-<link rel="stylesheet" href="assets/site.css?v=202612161752">
+<link rel="stylesheet" href="assets/site.css?v=202612161808">
 <style>
   #heat svg { width: 100%; max-width: 760px; height: auto; display: block; }
   #heat svg, #key svg { background: #000; border-radius: 10px; }   /* black in both themes */
@@ -53,7 +53,7 @@
 
 
 </main>
-<script src="assets/common.js?v=202612161752"></script>
+<script src="assets/common.js?v=202612161808"></script>
 <script>
 "use strict";
 let game = frame("pairs.html", g => { game = g; setup(); });
@@ -66,12 +66,12 @@ async function setup() {
   per.innerHTML = d.rules.map(r => `<option value="${r.start}">${periodName(r)} · balls 1–${r.white_max}</option>`)
     .reverse().join("") + `<option value="all">All drawings</option>`;
   const q = new URLSearchParams(location.search);
-  const opts = Array.from({ length: d.maxWhite }, (_, i) => `<option>${i + 1}</option>`).join("");
+  const opts = Array.from({ length: d.maxWhite }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("");
   // the map's locks
   const none = `<option value="">–</option>`;
   document.querySelectorAll(".lock").forEach(sel => sel.innerHTML = none + opts);
   document.getElementById("lockB").innerHTML = none +
-    Array.from({ length: d.maxBonus }, (_, i) => `<option>${i + 1}</option>`).join("");
+    Array.from({ length: d.maxBonus }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("");
   document.getElementById("bonusName").textContent = d.bonus;
   document.getElementById("subBonus").textContent = d.bonus;
   document.querySelector('#mapMode option[value="bonus"]').textContent = `White balls + ${d.bonus}`;
@@ -114,20 +114,29 @@ function countPairs(draws, max) {
 // Gray out every lock choice that would leave no drawings: a ball (or bonus ball) that never came up
 // with the other locked balls in these drawings. Each slot is judged against the locks in the other slots.
 function grayLockOptions(draws, { lockB }) {
+  // each choice also shows, in parentheses, how many of these drawings it would leave
   const sels = [...document.querySelectorAll(".lock")];
   const has = (dr, locks, b) => locks.every(n => dr.whites.includes(n)) && (!b || dr.bonus === b);
+  const label = (opt, c) => { opt.textContent = c ? `${opt.value} (${fmt(c)})` : opt.value; };
   sels.forEach(sel => {
     const others = sels.filter(x => x !== sel && x.value).map(x => +x.value);
-    const seen = new Set();
-    for (const dr of draws) if (has(dr, others, lockB)) dr.whites.forEach(n => seen.add(n));
-    for (const opt of sel.options) if (opt.value)
-      opt.disabled = opt.value !== sel.value && (!seen.has(+opt.value) || others.includes(+opt.value));   // no history, or already locked
+    const seen = new Map();
+    for (const dr of draws) if (has(dr, others, lockB)) dr.whites.forEach(n => seen.set(n, (seen.get(n) || 0) + 1));
+    for (const opt of sel.options) if (opt.value) {
+      const n = +opt.value, c = others.includes(n) ? 0 : seen.get(n) || 0;
+      opt.disabled = opt.value !== sel.value && !c;          // no history, or already locked
+      label(opt, c);
+    }
   });
   const whites = sels.filter(x => x.value).map(x => +x.value);
-  const seenB = new Set();
-  for (const dr of draws) if (has(dr, whites, 0)) seenB.add(dr.bonus);
+  const seenB = new Map();
+  for (const dr of draws) if (has(dr, whites, 0)) seenB.set(dr.bonus, (seenB.get(dr.bonus) || 0) + 1);
   const selB = document.getElementById("lockB");
-  for (const opt of selB.options) if (opt.value) opt.disabled = !seenB.has(+opt.value) && opt.value !== selB.value;
+  for (const opt of selB.options) if (opt.value) {
+    const c = seenB.get(+opt.value) || 0;
+    opt.disabled = opt.value !== selB.value && !c;
+    label(opt, c);
+  }
 }
 
 function render() {

@@ -7,7 +7,6 @@ const GAMES = {
 };
 const PAGES = [
   ["check.html", "Check my numbers"],
-  ["dates.html", "My dates"],
   ["pairs.html", "Combo finder"],
   ["number.html", "Number profile"],
   ["drawing.html", "Replay"],
