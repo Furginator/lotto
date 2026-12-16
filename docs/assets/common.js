@@ -195,7 +195,36 @@ function frame(activePage, onGameChange) {
   tip.className = "tip";
   tip.id = "tip";
   document.body.append(tip);
+  countVisit(activePage);
   return game;
+}
+
+// ---------- visit counter (a second Google Form; the nightly build adds the rows up) ----------
+// Sends the page name, the site the visitor came from, and new or returning. Nothing about the person.
+const VISIT_FORM = {
+  url: "https://docs.google.com/forms/d/e/1FAIpQLSeo0flyQgdZbHmj_H6yRypxcpL_Y7jimnt5-l1d3mPrSFfLtA/formResponse",
+  fields: { page: "entry.1876991084", from: "entry.528652598", kind: "entry.1906165157" },
+};
+function countVisit(page) {
+  if (!location.hostname.endsWith("github.io")) return;   // only the live site counts, not local tests
+  try {
+    // new or returning is decided once per visit: "new" for this browser's first visit ever
+    let kind = sessionStorage.getItem("visitKind");
+    if (!kind) {
+      kind = localStorage.getItem("seen") ? "returning" : "new";
+      localStorage.setItem("seen", "1");
+      sessionStorage.setItem("visitKind", kind);
+    }
+    // where the visitor came from: another site's name, "inside" for a click within Lotto Lab, blank for direct
+    let from = "";
+    if (document.referrer) {
+      const host = new URL(document.referrer).hostname;
+      from = host === location.hostname ? "inside" : host;
+    }
+    const f = VISIT_FORM.fields;
+    const body = new URLSearchParams({ [f.page]: page, [f.from]: from, [f.kind]: kind });
+    fetch(VISIT_FORM.url, { method: "POST", mode: "no-cors", body, keepalive: true }).catch(() => {});
+  } catch (e) { /* counting must never break a page */ }
 }
 
 // ---------- tooltip ----------
