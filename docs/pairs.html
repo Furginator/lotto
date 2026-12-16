@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pair finder – Lotto Lab</title>
-<link rel="stylesheet" href="assets/site.css?v=202612161713">
+<link rel="stylesheet" href="assets/site.css?v=202612161725">
 <style>
   #heat svg { width: 100%; max-width: 760px; height: auto; display: block; }
   #heat svg, #key svg { background: #000; border-radius: 10px; }   /* black in both themes */
@@ -42,14 +42,18 @@
   <div id="pair"></div>
 
   <div class="grid" style="margin-top:18px">
-    <div class="card"><h2>Most often together</h2><div class="chips" id="top"></div></div>
-    <div class="card"><h2>Most often back to back</h2>
-      <p class="muted small">Pairs that came out of the machine one right after the other, in that order.</p>
+    <div class="card"><h2 id="topTitle">Most often together</h2><div class="chips" id="top"></div></div>
+    <div class="card"><h2 id="adjTitle">Most often back to back</h2>
+      <p class="muted small" id="adjNote">Pairs that came out of the machine one right after the other, in that order.</p>
       <div class="chips" id="adj"></div></div>
   </div>
-  <div class="card"><h2>Never together</h2><div class="small chips" id="never"></div></div>
+  <div class="card"><h2 id="neverTitle">Never together</h2><div class="small chips" id="never"></div></div>
+
+  <div id="pairDraws"></div>
+
+
 </main>
-<script src="assets/common.js?v=202612161713"></script>
+<script src="assets/common.js?v=202612161725"></script>
 <script>
 "use strict";
 let game = frame("pairs.html", g => { game = g; setup(); });
@@ -136,6 +140,7 @@ function render() {
   const { draws, max, bmax, label } = periodDraws();
   drawHeat(draws, max, bmax, label);
   grayLockOptions(draws, ms);
+  lists(draws, max, ms);
   setCard(draws, label, ms);
 }
 
@@ -145,6 +150,7 @@ function setCard(draws, label, { locks, lockB }) {
   const out = document.getElementById("pair");
   if (!locks.length && !lockB) {
     out.innerHTML = `<div class="card"><p class="muted">Lock in a ball above, or tap a dot on the map, to see that set's record.</p></div>`;
+    document.getElementById("pairDraws").innerHTML = "";
     return;
   }
   const k = locks.length, sorted = [...locks].sort((x, y) => x - y), big = Math.max(0, ...locks);
@@ -199,7 +205,8 @@ function setCard(draws, label, { locks, lockB }) {
       <h2>${title} together</h2>
       <p class="muted small">${label}: ${fmt(eligible.length)} drawings that had ${k > 1 || lockB ? "all of them" : "it"} in the machine.</p>
       <div class="tiles">${tiles.map(([v, t]) => `<div class="tile"><div class="v">${v}</div><div class="k">${t}</div></div>`).join("")}</div>
-    </div>
+    </div>`;
+  document.getElementById("pairDraws").innerHTML = `
     <div class="card">
       <h2>Drawings with ${setName(locks, lockB)} (${fmt(both.length)})</h2>
       <p class="muted small">Newest first${both.length > 100 ? ", the latest 100" : ""}, in drop order where it's known. The locked balls are highlighted.</p>
@@ -306,10 +313,7 @@ function mapState() {
 }
 const setName = (locks, lockB) => [...locks].sort((x, y) => x - y).join(" & ") + (lockB ? `${locks.length ? " + " : ""}${d.bonus} ${lockB}` : "");
 
-let lastKey = null, lastCounts = null;
 function drawHeat(draws, max, bmax, label) {
-  const key = `${game}|${document.getElementById("period").value}`;
-  if (key !== lastKey) { lastCounts = countPairs(draws, max); lastKey = key; listPairs(lastCounts, max); }
   const { mode, locks, lockB: pickedB } = mapState();
   const lockB = mode === "pairs" ? pickedB : 0;   // on the bonus map, the bonus ball is the rows: mark it, don't filter
   const locked = new Set(locks);
@@ -347,16 +351,26 @@ function drawHeat(draws, max, bmax, label) {
       if (r === c) continue;
       const small = Math.min(r, c), big = Math.max(r, c);
       const n = before[r][c] + before[c][r];
-      dots.push({ r, c, small, big, share: n ? before[r][c] / n : 0, together: norm(together[small][big], lo, hi),
+      dots.push({ r, c, small, big, share: n ? before[r][c] / n : 0, count: together[small][big],
         none: !together[small][big], free: !locked.has(r) && !locked.has(c) });
     }
-    const scaleBy = dots.some(x => x.free) ? dots.filter(x => x.free) : dots;
-    stretch = percentiles(scaleBy.map(x => (x.together + x.share) / 2));
+    // two color scales: the free pairs, and the locked balls' rows and columns (which are in every one of
+    // these drawings, so their counts run higher); each is stretched over its own range
+    const scales = {};
+    for (const group of [true, false]) {
+      const g = dots.filter(x => x.free === group);
+      if (!g.length) continue;
+      const counts = g.map(x => x.count), glo = group ? lo : Math.min(...counts), ghi = group ? hi : Math.max(...counts);
+      g.forEach(x => x.together = norm(x.count, glo, ghi));
+      scales[group] = percentiles(g.map(x => (x.together + x.share) / 2));
+    }
     for (const x of dots) {
       const [cx, cy] = at(x.r, x.c);
+      stretch = scales[x.free];
       drawDot(svg, cx, cy, R, x.none ? -1 : strength(x.together, x.share), "heat",
         { class: "cell", "data-a": x.small, "data-b": x.big });
     }
+    stretch = scales[true] || scales[false];   // the key follows the free pairs' scale
     // down the diagonal: each ball on its own (with the locks, that's a set one smaller than the pairs)
     const single = Object.fromEntries(every.map(n => [n, sub.filter(dr => dr.whites.includes(n)).length]));
     const freeSingles = (free.length ? free : every).map(n => single[n]);
@@ -480,6 +494,63 @@ function drawKey(lo, hi, mode) {
     : `${game === "mega_millions" ? "Gold" : "Red"}: a white ball and a ${d.bonus} in the same drawing<br>Brighter (toward white): more often<br>Darker: less often. Black: never`;
 }
 
+// ---------- the lists under the map ----------
+// Nothing locked: the top pairs overall. Balls locked: the same three questions, asked about the locked set.
+let listKey = null, listCounts = null;
+function lists(draws, max, { locks, lockB }) {
+  const T = id => document.getElementById(id);
+  if (!locks.length && !lockB) {
+    const key = `${game}|${document.getElementById("period").value}`;
+    if (key !== listKey) { listCounts = countPairs(draws, max); listKey = key; }
+    T("topTitle").textContent = "Most often together";
+    T("adjTitle").textContent = "Most often back to back";
+    T("adjNote").textContent = "Pairs that came out of the machine one right after the other, in that order.";
+    T("neverTitle").textContent = "Never together";
+    listPairs(listCounts, max);
+    return;
+  }
+  const named = setName(locks, lockB), locked = new Set(locks);
+  const sub = draws.filter(dr => locks.every(n => dr.whites.includes(n)) && (!lockB || dr.bonus === lockB));
+  const ball = (n, hit) => `<span class="ball small${hit ? " hit" : ""}">${n}</span>`;
+  const times = c => `<span class="muted small">${fmt(c)}×</span>`;
+  const none = `<span class="muted small">No drawings had ${named} in these drawings.</span>`;
+
+  // which balls came up with the set the most
+  const count = new Array(max + 1).fill(0);
+  for (const dr of sub) for (const n of dr.whites) if (n <= max && !locked.has(n)) count[n]++;
+  const free = Array.from({ length: max }, (_, i) => i + 1).filter(n => !locked.has(n));
+  const top = free.filter(n => count[n]).sort((x, y) => count[y] - count[x] || x - y).slice(0, 12);
+  T("topTitle").textContent = `Most often with ${named}`;
+  T("top").innerHTML = !sub.length ? none : top.map(n =>
+    `<a href="#" data-add="${n}" title="lock in ${n}"><span class="balls">${ball(n)}</span> ${times(count[n])}</a>`).join("");
+
+  // which balls came out right before or right after a locked ball (in that order)
+  const adj = new Map();
+  for (const dr of sub) if (dr.drop) for (let i = 0; i < 4; i++) {
+    const [x, y] = [dr.drop[i], dr.drop[i + 1]];
+    if (locks.length && locked.has(x) === locked.has(y)) continue;   // one locked, one not
+    const k = `${x},${y}`;
+    adj.set(k, (adj.get(k) || 0) + 1);
+  }
+  const pairs = [...adj].map(([k, c]) => [...k.split(",").map(Number), c]).sort((p, q) => q[2] - p[2] || p[0] - q[0] || p[1] - q[1]).slice(0, 12);
+  T("adjTitle").textContent = locks.length ? `Right before or after ${named.split(" + ")[0]}` : `Back to back with ${named}`;
+  T("adjNote").textContent = locks.length
+    ? "Balls that came out of the machine right next to a locked ball, in that order. The locked ball is highlighted."
+    : `Pairs that came out one right after the other in drawings with ${named}, in that order.`;
+  T("adj").innerHTML = !sub.length ? none : pairs.length ? pairs.map(([x, y, c]) => {
+    const add = locks.length ? [x, y].filter(n => !locked.has(n)) : [x, y];
+    return `<a href="#" data-add="${add.join(",")}" title="lock in ${add.join(" & ")}"><span class="balls">${ball(x, locked.has(x))}<span class="muted">→</span>${ball(y, locked.has(y))}</span> ${times(c)}</a>`;
+  }).join("") : `<span class="muted small">No drop order on record for these drawings.</span>`;
+
+  // which balls have never come up with the set
+  const never = free.filter(n => !count[n]);
+  T("neverTitle").textContent = `Never with ${named}`;
+  T("never").innerHTML = !sub.length ? none : never.length
+    ? `${fmt(never.length)} of ${fmt(free.length)} balls have never come up with ${named} in these drawings: ` +
+      `<span class="balls">${never.slice(0, 40).map(n => ball(n)).join("")}</span>${never.length > 40 ? " …" : ""}`
+    : `Every ball has come up with ${named} at least once in these drawings.`;
+}
+
 function listPairs({ together, next }, max) {
   const all = [], directed = [];
   for (let a = 1; a <= max; a++) for (let b = 1; b <= max; b++) {
@@ -505,6 +576,8 @@ document.getElementById("mapMode").addEventListener("change", render);
 document.getElementById("lockB").addEventListener("change", render);
 document.querySelectorAll(".lock").forEach(x => x.addEventListener("change", render));
 document.querySelector("main").addEventListener("click", e => {
+  const add = e.target.closest("a[data-add]");
+  if (add) { e.preventDefault(); addLocks(add.dataset.add.split(",").map(Number)); return; }
   const link = e.target.closest("a[data-a]");
   if (!link) return;
   e.preventDefault();
