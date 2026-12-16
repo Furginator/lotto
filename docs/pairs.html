@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pair finder – Lotto Lab</title>
-<link rel="stylesheet" href="assets/site.css?v=202612161703">
+<link rel="stylesheet" href="assets/site.css?v=202612161713">
 <style>
   #heat svg { width: 100%; max-width: 760px; height: auto; display: block; }
   #heat svg, #key svg { background: #000; border-radius: 10px; }   /* black in both themes */
@@ -49,7 +49,7 @@
   </div>
   <div class="card"><h2>Never together</h2><div class="small chips" id="never"></div></div>
 </main>
-<script src="assets/common.js?v=202612161703"></script>
+<script src="assets/common.js?v=202612161713"></script>
 <script>
 "use strict";
 let game = frame("pairs.html", g => { game = g; setup(); });
@@ -106,6 +106,25 @@ function countPairs(draws, max) {
 }
 
 // ---------- the locked set ----------
+// Gray out every lock choice that would leave no drawings: a ball (or bonus ball) that never came up
+// with the other locked balls in these drawings. Each slot is judged against the locks in the other slots.
+function grayLockOptions(draws, { lockB }) {
+  const sels = [...document.querySelectorAll(".lock")];
+  const has = (dr, locks, b) => locks.every(n => dr.whites.includes(n)) && (!b || dr.bonus === b);
+  sels.forEach(sel => {
+    const others = sels.filter(x => x !== sel && x.value).map(x => +x.value);
+    const seen = new Set();
+    for (const dr of draws) if (has(dr, others, lockB)) dr.whites.forEach(n => seen.add(n));
+    for (const opt of sel.options) if (opt.value)
+      opt.disabled = opt.value !== sel.value && (!seen.has(+opt.value) || others.includes(+opt.value));   // no history, or already locked
+  });
+  const whites = sels.filter(x => x.value).map(x => +x.value);
+  const seenB = new Set();
+  for (const dr of draws) if (has(dr, whites, 0)) seenB.add(dr.bonus);
+  const selB = document.getElementById("lockB");
+  for (const opt of selB.options) if (opt.value) opt.disabled = !seenB.has(+opt.value) && opt.value !== selB.value;
+}
+
 function render() {
   const ms = mapState();
   const url = new URL(location.href);
@@ -116,6 +135,7 @@ function render() {
 
   const { draws, max, bmax, label } = periodDraws();
   drawHeat(draws, max, bmax, label);
+  grayLockOptions(draws, ms);
   setCard(draws, label, ms);
 }
 
@@ -252,8 +272,8 @@ function strength(together, share) {
 }
 function drawDot(svg, cx, cy, R, x, hueName, attrs = {}) {
   const size = R;                                    // every dot the same size: color carries the strength
-  if (x < 0) {                                       // never drawn together here: black, just a hit target
-    svg.append(svgEl("circle", { cx, cy, r: R, fill: "transparent", ...attrs }));
+  if (x < 0) {                                       // never drawn together here: black, a hover target only
+    svg.append(svgEl("circle", { cx, cy, r: R, fill: "transparent", ...attrs, class: "", "data-zero": 1 }));
     return;
   }
   if (hueName === "heat" || hueName === "c") {       // pairs and single balls: color only, one size
@@ -401,6 +421,7 @@ function drawHeat(draws, max, bmax, label) {
   svg.addEventListener("mouseleave", hideTip);
   svg.addEventListener("click", e => {
     const t = e.target.dataset;
+    if (t.zero) return;                                        // nothing there to lock into
     if (t.a) { hideTip(); addLocks([+t.a, +t.b]); }
     else if (t.one) { hideTip(); addLocks([+t.one]); }
     else if (t.w) { hideTip(); document.getElementById("lockB").value = t.pb; addLocks([+t.w], true); }
