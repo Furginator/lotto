@@ -34,6 +34,10 @@ python src/review.py              # optional: review station, check drawings aga
 
 To preview the site locally, run `python -m http.server -d docs` and open http://localhost:8000.
 
+The live site updates itself every morning: `.github/workflows/update-site.yml` runs the steps above
+(except `review.py`) on GitHub and pushes `docs/` when there are new drawings, videos or reports.
+It reads `YOUTUBE_API_KEY` and `REPORTS_CSV_URL` from the repository's Actions secrets.
+
 ## Layout
 
 | Path | What it is |

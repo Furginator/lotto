@@ -1,0 +1,4 @@
+# Just what the nightly site update needs (see .github/workflows/update-site.yml).
+# The full research setup is in requirements.txt.
+pandas
+openpyxl

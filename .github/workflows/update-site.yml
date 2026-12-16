@@ -1,0 +1,65 @@
+# Nightly site update: rebuild lotto.db from the official sources, pull new
+# drawing videos and viewer reports, rebuild the website data, and push it
+# when something changed. Also runs on demand from the Actions tab.
+# Robert Furuglyas 2026-12-15
+# In loving memory of Patricia Furuglyas
+
+name: Update site
+
+on:
+  schedule:
+    - cron: "0 12 * * *"    # every day, 12:00 UTC (7 a.m. Eastern), after the night's drawings are posted
+  workflow_dispatch:         # the "Run workflow" button
+
+permissions:
+  contents: write            # to push the rebuilt docs/
+
+concurrency:
+  group: update-site         # never two runs at once
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+      REPORTS_CSV_URL: ${{ secrets.REPORTS_CSV_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements-site.txt
+
+      - name: Install
+        run: pip install -r requirements-site.txt
+
+      - name: Build lotto.db from the official sources
+        run: python src/ingest.py
+
+      - name: Official drawing videos
+        if: env.YOUTUBE_API_KEY != ''
+        run: python src/fetch_videos.py
+
+      - name: Viewer drop-order reports
+        if: env.REPORTS_CSV_URL != ''
+        run: python src/fetch_reports.py
+
+      - name: Build the website data
+        run: python src/build_site.py
+
+      - name: Did anything change?
+        id: check
+        run: python .github/scripts/site_changed.py
+
+      - name: Commit and push
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs
+          git commit -m "Site update: new drawings, videos or reports"
+          git pull --rebase
+          git push
