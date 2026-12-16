@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pair finder – Lotto Lab</title>
-<link rel="stylesheet" href="assets/site.css?v=202612161725">
+<title>Combo finder – Lotto Lab</title>
+<link rel="stylesheet" href="assets/site.css?v=202612161752">
 <style>
   #heat svg { width: 100%; max-width: 760px; height: auto; display: block; }
   #heat svg, #key svg { background: #000; border-radius: 10px; }   /* black in both themes */
@@ -19,8 +19,8 @@
 </head>
 <body>
 <main>
-  <h1>Pair finder</h1>
-  <p class="sub">Lock in one to five white balls, and the Powerball if you like, and see every drawing they came up
+  <h1>Combo finder</h1>
+  <p class="sub">Lock in one to five white balls, and the <span id="subBonus">Powerball</span> if you like, and see every drawing they came up
     in together. The map shows what came up alongside them; tap a dot to lock it in too.</p>
 
   <div class="controls">
@@ -53,7 +53,7 @@
 
 
 </main>
-<script src="assets/common.js?v=202612161725"></script>
+<script src="assets/common.js?v=202612161752"></script>
 <script>
 "use strict";
 let game = frame("pairs.html", g => { game = g; setup(); });
@@ -73,6 +73,7 @@ async function setup() {
   document.getElementById("lockB").innerHTML = none +
     Array.from({ length: d.maxBonus }, (_, i) => `<option>${i + 1}</option>`).join("");
   document.getElementById("bonusName").textContent = d.bonus;
+  document.getElementById("subBonus").textContent = d.bonus;
   document.querySelector('#mapMode option[value="bonus"]').textContent = `White balls + ${d.bonus}`;
   document.getElementById("mapMode").value = q.get("map") === "bonus" ? "bonus" : "pairs";
   let locks = (q.get("lock") || "").split(",").map(Number).filter(n => n >= 1 && n <= d.maxWhite);
