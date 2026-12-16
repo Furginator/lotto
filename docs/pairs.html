@@ -4,12 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pair finder – Lotto Lab</title>
-<link rel="stylesheet" href="assets/site.css?v=202612161400">
+<link rel="stylesheet" href="assets/site.css?v=202612161502">
 <style>
   #heat svg { width: 100%; max-width: 760px; height: auto; display: block; }
-  #heat rect.cell { cursor: pointer; }
-  .legend { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink2); margin-top: 8px; }
-  .legend i { display: inline-block; width: 18px; height: 12px; border-radius: 2px; }
+  #heat svg, #key svg { background: #000; border-radius: 10px; }   /* black in both themes */
+  #heat svg text, #key svg text { fill: #b5b5b5; }
+  #heat .cell { cursor: pointer; }
+  .legend { display: flex; gap: 14px; align-items: center; font-size: 13px; color: var(--ink2); margin-top: 10px; flex-wrap: wrap; }
+  .legend svg { width: 300px; max-width: 100%; height: auto; }
   .chips { display: flex; flex-wrap: wrap; gap: 10px 18px; }
   .chips a { color: inherit; text-decoration: none; display: inline-flex; gap: 4px; align-items: center; }
 </style>
@@ -30,18 +32,11 @@
 
   <div class="card">
     <h2>Every pair at a glance</h2>
-    <div class="controls">
-      <div class="seg" id="viewSeg">
-        <button data-view="together" aria-pressed="true">Together</button>
-        <button data-view="order" aria-pressed="false">Drop order</button>
-      </div>
-    </div>
     <p class="muted small" id="heatNote"></p>
     <div id="heat"></div>
-    <div class="legend"><span id="lo"></span>
-      <i style="background:var(--seq-0)"></i><i style="background:var(--seq-1)"></i><i style="background:var(--seq-2)"></i>
-      <i style="background:var(--seq-3)"></i><i style="background:var(--seq-4)"></i><i style="background:var(--seq-5)"></i>
-      <span id="hi"></span> <span id="unit">times together</span></div>
+    <div class="legend"><div id="key"></div>
+      <div>Red, above the diagonal: the smaller number came out first<br>Blue, below the diagonal: the bigger number came out first
+        <br>Brighter color with a white center: drawn together more often, and that ball came out first more often<br>Smaller, darker dot: the opposite. Every dot scales, not just the ends</div></div>
   </div>
 
   <div class="grid" style="margin-top:18px">
@@ -52,11 +47,11 @@
   </div>
   <div class="card"><h2>Never together</h2><div class="small chips" id="never"></div></div>
 </main>
-<script src="assets/common.js?v=202612161400"></script>
+<script src="assets/common.js?v=202612161502"></script>
 <script>
 "use strict";
 let game = frame("pairs.html", g => { game = g; setup(); });
-let d, view = "together";
+let d;
 
 // ---------- setup ----------
 async function setup() {
@@ -69,7 +64,6 @@ async function setup() {
   const opts = Array.from({ length: d.maxWhite }, (_, i) => `<option>${i + 1}</option>`).join("");
   document.getElementById("a").innerHTML = opts;
   document.getElementById("b").innerHTML = opts;
-  view = q.get("view") === "order" ? "order" : "together";
   let a = Number(q.get("a")) || 0, b = Number(q.get("b")) || 0;
   if (!a || !b || a === b) [a, b] = topPairOfCurrentRules(max);
   document.getElementById("a").value = Math.min(a, b);
@@ -118,7 +112,6 @@ function render() {
   const url = new URL(location.href);
   url.searchParams.set("a", a);
   url.searchParams.set("b", b);
-  if (view === "order") url.searchParams.set("view", "order"); else url.searchParams.delete("view");
   history.replaceState(null, "", url);
 
   const { draws, max, label } = periodDraws();
@@ -174,55 +167,90 @@ function render() {
 function ordinal(n) { return ["", "1st", "2nd", "3rd", "4th", "5th"][n]; }
 
 // ---------- every pair ----------
+// Colors: red = row ball came out first, blue = column ball first; an even split fades
+// into the background (black in dark mode). Brightness = times together.
+const RED = [222, 52, 60], BLUE = [40, 110, 230];
+const VIVID = { r: [255, 24, 40], b: [20, 100, 255] };   // the most saturated rims, for the brightest dots
+const dull = c => { const g = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]; return mix(c, [g, g, g], 0.65); };   // washed out
+const mix = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
+const rgb = c => `rgb(${c.map(Math.round).join(",")})`;
+// A dot is red above the diagonal and blue below. Its brightness climbs with both how often the pair was
+// drawn together and how often that dot's ball came out first: black when both are low, glowing toward
+// white when both are high. (red = the smaller number came out first, blue = the bigger number)
+// stretch: maps the average of together and share onto 0..1 across the range the data actually covers,
+// so the whole black-to-white ramp gets used
+let stretch = { lo: 0, hi: 1 };
+// Each dot is red or blue, and its strength (0 weak .. 1 strong) shows three ways:
+//   size:  every dot grows with strength, from about a third of full size up to full size
+//   color: every dot brightens with strength, from near black up to its most vivid
+//   white: strong-half dots get a white center that grows the stronger they are
+// Strength = how often the pair was drawn together and how often this dot's ball came out first,
+// stretched over the range the data covers.
+function strength(together, share) {
+  const raw = (together + share) / 2;
+  return Math.min(1, Math.max(0, (raw - stretch.lo) / (stretch.hi - stretch.lo || 1)));
+}
+function drawDot(svg, cx, cy, R, x, hueName, attrs = {}) {
+  const hue = hueName === "r" ? RED : BLUE;
+  const lean = (x - 0.5) * 2;                     // -1 weak .. 0 middle .. 1 strong
+  const light = 0.2 + 0.8 * x;                      // 0.2 weakest .. 1 strongest
+  const size = R * (0.3 + 0.75 * x);                 // about a third .. a touch past full size
+  svg.append(svgEl("circle", { cx, cy, r: size, fill: rgb(mix([0, 0, 0], mix(dull(hue), VIVID[hueName], x), light)),
+    "pointer-events": "none" }));
+  const r = size * 0.78 * lean;
+  if (r >= 0.35) svg.append(svgEl("circle", { cx, cy, r, fill: "#fff", "pointer-events": "none" }));
+  svg.append(svgEl("circle", { cx, cy, r: R, fill: "transparent", ...attrs }));   // full-size target for hover and taps
+}
+
 let lastKey = null, lastCounts = null;
 function drawHeat(draws, max, label, selA, selB) {
   const key = `${game}|${document.getElementById("period").value}`;
   if (key !== lastKey) { lastCounts = countPairs(draws, max); lastKey = key; listPairs(lastCounts, max); }
   const { together, before } = lastCounts;
-  const order = view === "order";
-  document.querySelectorAll("#viewSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === view));
+  const surface = [0, 0, 0], ink = [255, 255, 255];   // the map sits on black in both themes
+  const both = (r, c) => r < c ? together[r][c] : together[c][r];
 
-  // the squares to draw: [row, column, count]
-  // together: one square per pair, above the diagonal
-  // drop order: row ball came out before column ball, so both halves are filled
-  const cells = [];
-  for (let r = 1; r <= max; r++) for (let c = 1; c <= max; c++) {
-    if (r === c || (!order && c < r)) continue;
-    cells.push([r, c, order ? before[r][c] : together[r][c]]);
-  }
-  const counts = cells.map(x => x[2]);
-  const lo = Math.min(...counts), hi = Math.max(...counts);
-  document.getElementById("lo").textContent = lo;
-  document.getElementById("hi").textContent = hi;
-  document.getElementById("unit").textContent = order ? "times first" : "times together";
-  document.getElementById("heatNote").textContent = order
-    ? `${label}, drawings with drop order: the square in row 3, column 16 counts how often 3 came out before 16. ` +
-      `Its mirror across the diagonal counts 16 before 3. Tap a square to look at that pair.`
-    : `${label}: each square is one pair, colored by how often it was drawn together (scale below). Tap a square to look at that pair.`;
-  const steps = ["--seq-0", "--seq-1", "--seq-2", "--seq-3", "--seq-4", "--seq-5"];
-  const colorOf = c => `var(${steps[Math.min(5, Math.floor(6 * (c - lo) / (hi - lo + 1e-9)))]})`;
+  let lo = Infinity, hi = 0;
+  for (let a = 1; a <= max; a++) for (let b = a + 1; b <= max; b++) { lo = Math.min(lo, together[a][b]); hi = Math.max(hi, together[a][b]); }
+  document.getElementById("heatNote").textContent =
+    `${label}: every pair shows up twice, once on each side of the diagonal. Dots above the diagonal are red and ` +
+    `stand for the smaller number coming out first; dots below are blue and stand for the bigger number. A dot gets brighter, with a ` +
+    `bigger white center, the more often the pair was drawn together and the more often its ball came out first; ` +
+    `every dot grows and brightens with its pair's strength, so weak pairs are small and dark. Tap a dot to look at that pair.`;
 
   const cell = 10, gap = 1, m = { l: 26, t: 22 };
   const step = cell + gap, W = m.l + max * step + 4, H = m.t + max * step + 4;
   const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img",
-    "aria-label": order ? `Heatmap of how often each ball came out before each other ball, ${label}`
-                        : `Heatmap of how often each pair of balls was drawn together, ${label}` });
+    "aria-label": `Heatmap of every pair of balls: how often drawn together and which came out first, ${label}` });
   for (let n = 1; n <= max; n++) if (n === 1 || n % 5 === 0) {
     svg.append(svgEl("text", { x: m.l + (n - 1) * step + cell / 2, y: m.t - 6, "text-anchor": "middle", "font-size": 9 }, n));
     svg.append(svgEl("text", { x: m.l - 4, y: m.t + (n - 1) * step + cell - 1, "text-anchor": "end", "font-size": 9 }, n));
   }
-  for (const [r, c, n] of cells) {
-    const sel = (r === selA && c === selB) || (order && r === selB && c === selA);
-    svg.append(svgEl("rect", { class: "cell", x: m.l + (c - 1) * step, y: m.t + (r - 1) * step, width: cell, height: cell, rx: 1.5,
-      fill: colorOf(n), "data-a": r, "data-b": c,
-      ...(sel ? { stroke: "var(--ink)", "stroke-width": 2 } : {}) }));
+  // every dot's inputs first, so the brightness can be stretched over the range actually in the data
+  const dots = [];
+  for (let r = 1; r <= max; r++) for (let c = 1; c <= max; c++) {
+    if (r === c) continue;
+    const small = Math.min(r, c), big = Math.max(r, c);
+    const n = before[r][c] + before[c][r];                     // drawings with drop order for this pair
+    const share = n ? before[r][c] / n : 0;                    // how often the row ball came out first
+    dots.push({ r, c, small, big, share, together: (together[small][big] - lo) / (hi - lo || 1) });
+  }
+  const raws = dots.map(d => (d.together + d.share) / 2).sort((a, b) => a - b);
+  stretch = { lo: raws[Math.floor(raws.length * 0.01)], hi: raws[Math.floor(raws.length * 0.99)] };   // ignore the extreme 1% each end
+
+  const R = cell / 2 - 0.4;
+  for (const d of dots) {
+    const cx = m.l + (d.c - 1) * step + cell / 2, cy = m.t + (d.r - 1) * step + cell / 2;
+    drawDot(svg, cx, cy, R, strength(d.together, d.share), d.r < d.c ? "r" : "b",
+      { class: "cell", "data-a": d.small, "data-b": d.big });
+    if ((d.r === selA && d.c === selB) || (d.r === selB && d.c === selA))
+      svg.append(svgEl("circle", { cx, cy, r: R + 1.8, fill: "none", stroke: "#fff", "stroke-width": 1.4, "pointer-events": "none" }));
   }
   svg.addEventListener("mousemove", e => {
     const t = e.target.dataset;
     if (!t.a) { hideTip(); return; }
-    showTip(e, order
-      ? `<b>${t.a} before ${t.b}</b>: ${before[t.a][t.b]} times<br>${t.b} before ${t.a}: ${before[t.b][t.a]} times`
-      : `<b>${t.a} & ${t.b}</b><br>${together[t.a][t.b]} times together`);
+    showTip(e, `<b>${t.a} & ${t.b}</b>: ${both(+t.a, +t.b)} times together<br>` +
+      `${t.a} came out first ${before[t.a][t.b]}×, ${t.b} first ${before[t.b][t.a]}×`);
   });
   svg.addEventListener("mouseleave", hideTip);
   svg.addEventListener("click", e => {
@@ -234,6 +262,31 @@ function drawHeat(draws, max, label, selA, selB) {
   const heat = document.getElementById("heat");
   heat.innerHTML = "";
   heat.append(svg);
+  drawKey(lo, hi, surface, ink);
+}
+
+function drawKey(lo, hi, surface, ink) {
+  // rows: how often together (most on top); columns: share of times that dot's ball came out first
+  const STEPS = 7, cw = 13, ch = 13, gapX = 26, l = 40, t = 22;
+  const levels = Array.from({ length: STEPS }, (_, i) => i / (STEPS - 1));
+  const blocks = [["red: smaller first", RED, l], ["blue: bigger first", BLUE, l + STEPS * cw + gapX]];
+  const W = blocks[1][2] + STEPS * cw + 30, H = t + STEPS * ch + 24;
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Color key" });
+  const R = ch / 2 - 1.2;
+  for (const [name, hue, x0] of blocks) {
+    svg.append(svgEl("text", { x: x0, y: 14, "font-size": 10 }, name));
+    levels.forEach((tog, i) => levels.forEach((sh, j) => {
+      drawDot(svg, x0 + j * cw + cw / 2, t + i * ch + ch / 2, R, strength(1 - tog, sh), hue === RED ? "r" : "b");
+    }));
+    const by = t + STEPS * ch + 12;
+    svg.append(svgEl("text", { x: x0, y: by, "font-size": 10 }, "never"));
+    svg.append(svgEl("text", { x: x0 + STEPS * cw, y: by, "text-anchor": "end", "font-size": 10 }, "always"));
+  }
+  svg.append(svgEl("text", { x: l - 4, y: t + ch - 3, "text-anchor": "end", "font-size": 10 }, `${hi}×`));
+  svg.append(svgEl("text", { x: l - 4, y: t + STEPS * ch - 3, "text-anchor": "end", "font-size": 10 }, `${lo}×`));
+  const key = document.getElementById("key");
+  key.innerHTML = "";
+  key.append(svg);
 }
 
 function listPairs({ together, next }, max) {
@@ -270,12 +323,6 @@ document.querySelector("main").addEventListener("click", e => {
   if (!link) return;
   e.preventDefault();
   pickPair(+link.dataset.a, +link.dataset.b);
-});
-document.getElementById("viewSeg").addEventListener("click", e => {
-  const v = e.target.dataset.view;
-  if (!v || v === view) return;
-  view = v;
-  render();
 });
 setup();
 </script>
