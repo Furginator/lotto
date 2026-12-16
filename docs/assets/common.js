@@ -9,7 +9,6 @@ const PAGES = [
   ["pairs.html", "Combo finder"],
   ["number.html", "Number profile"],
   ["drawing.html", "Replay"],
-  ["verify.html", "Help verify"],
   ["drop.html", "Drop order"],
   ["jackpots.html", "Jackpots"],
   ["about.html", "About"],
@@ -227,3 +226,19 @@ function niceMax(v) {
   const step = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(s => n <= s);
   return step * p;
 }
+
+// Thermal ("ironbow") palette shared by the heat maps: black -> purple -> red -> orange -> yellow -> white.
+const IRONBOW = [[0, [8, 2, 28]], [0.2, [45, 12, 125]], [0.4, [135, 20, 145]], [0.58, [215, 50, 60]],
+  [0.75, [250, 130, 10]], [0.9, [255, 210, 60]], [1, [255, 250, 215]]];
+const mix = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
+const rgb = c => `rgb(${c.map(Math.round).join(",")})`;
+function ironbow(x) {
+  x = Math.max(0, Math.min(1, x));
+  for (let i = 1; i < IRONBOW.length; i++) if (x <= IRONBOW[i][0]) {
+    const [a, ca] = IRONBOW[i - 1], [b, cb] = IRONBOW[i];
+    return mix(ca, cb, (x - a) / (b - a));
+  }
+  return IRONBOW.at(-1)[1];
+}
+// CSS gradient of the same palette, for legends
+const IRONBOW_CSS = `linear-gradient(90deg, ${IRONBOW.map(([t, c]) => `${rgb(c)} ${t * 100}%`).join(", ")})`;

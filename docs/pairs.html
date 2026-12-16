@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Combo finder – Lotto Lab</title>
-<link rel="stylesheet" href="assets/site.css?v=202612161838">
+<link rel="stylesheet" href="assets/site.css?v=202612161856">
 <style>
   #heat svg { width: 100%; max-width: 760px; height: auto; display: block; }
   #heat svg, #key svg { background: #000; border-radius: 10px; }   /* black in both themes */
@@ -67,7 +67,7 @@
 
 
 </main>
-<script src="assets/common.js?v=202612161838"></script>
+<script src="assets/common.js?v=202612161856"></script>
 <script>
 "use strict";
 let game = frame("pairs.html", g => { game = g; setup(); });
@@ -278,19 +278,8 @@ function sights(svg, rows, cols, box, R) {
     svg.append(svgEl("circle", { cx: x, cy: y, r: ring, fill: "none", stroke: "rgba(0, 225, 235, 0.5)", "stroke-width": 1.5, "pointer-events": "none" }));
 }
 // ironbow: the thermal-camera palette, cold to white-hot
-const IRONBOW = [[0, [8, 2, 28]], [0.2, [45, 12, 125]], [0.4, [135, 20, 145]], [0.58, [215, 50, 60]],
-  [0.75, [250, 130, 10]], [0.9, [255, 210, 60]], [1, [255, 250, 215]]];
-function ironbow(x) {
-  for (let i = 1; i < IRONBOW.length; i++) if (x <= IRONBOW[i][0]) {
-    const [a, ca] = IRONBOW[i - 1], [b, cb] = IRONBOW[i];
-    return mix(ca, cb, (x - a) / (b - a));
-  }
-  return IRONBOW.at(-1)[1];
-}
 const bonusHue = () => game === "mega_millions" ? "mm" : "pb";
 const dull = c => { const g = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]; return mix(c, [g, g, g], 0.65); };   // washed out
-const mix = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
-const rgb = c => `rgb(${c.map(Math.round).join(",")})`;
 // A dot is red above the diagonal and blue below. Its brightness climbs with both how often the pair was
 // drawn together and how often that dot's ball came out first: black when both are low, glowing toward
 // white when both are high. (red = the smaller number came out first, blue = the bigger number)

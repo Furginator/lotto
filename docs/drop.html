@@ -4,34 +4,76 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Drop order – Lotto Lab</title>
-<link rel="stylesheet" href="assets/site.css?v=202612161838">
+<link rel="stylesheet" href="assets/site.css?v=202612161856">
+<style>
+  #heat svg { display: block; background: #000; border-radius: 10px; }   /* black in both themes */
+  #heat svg text { fill: #b5b5b5; }
+  #ramp { width: 220px; height: 10px; border-radius: 3px; }
+</style>
 </head>
 <body>
 <main>
   <h1>Drop order</h1>
-  <p class="sub">The order the white balls came out of the machine. Each square counts how many times a number
-    came out in that position.</p>
+  <p class="sub">The order the white balls came out of the machine. The map counts how many times each number came out
+    in each position. Every drawing's order also needs checking against its official video, and anyone can help:
+    pick a drawing below, watch it, and report the order you see.</p>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <b id="progressText"></b><a href="#verify" class="small">Help verify →</a>
+    </div>
+    <div class="progressbar"><span id="bar" style="width:0"></span></div>
+    <span class="muted small" id="rule"></span>
+  </div>
+
   <div class="controls">
     <label>Rule period <select id="period"></select></label>
     <span class="muted small" id="count"></span>
   </div>
   <div class="card">
     <div class="scroll"><div id="heat" style="min-width:760px"></div></div>
-    <div class="legend"><span id="lo"></span><span class="ramp"></span><span id="hi"></span>
-      <span style="margin-left:10px">times out in that position</span></div>
+    <div class="legend"><span id="lo"></span><span id="ramp"></span><span id="hi"></span>
+      <span style="margin-left:10px">times out in that position: black = fewest, white = most</span></div>
   </div>
   <div class="grid" style="margin-top:18px">
     <div class="card"><h2>Most often first out</h2><div id="first"></div></div>
     <div class="card"><h2>Least often first out</h2><div id="firstLow"></div></div>
   </div>
   <details class="card"><summary>Full table</summary><div class="scroll" id="table"></div></details>
+
+  <h2 id="verify" style="margin-top:28px">Help verify the drop order</h2>
+  <p class="sub">Every drawing stays unverified until its drop order has been checked against the official video:
+    once by the site owner and by independent viewers, and all of them have to agree.</p>
+  <div class="controls" id="counts"></div>
+  <div class="controls">
+    <label>Show <select id="filter">
+      <option value="open">Needs checking</option>
+      <option value="progress">In progress</option>
+      <option value="disputed">Disputed</option>
+      <option value="source">Source order, unverified</option>
+      <option value="unknown">Order unknown</option>
+      <option value="verified">Verified</option>
+      <option value="all">All drawings</option>
+    </select></label>
+    <label>Year <select id="year"><option value="">All years</option></select></label>
+    <label><input type="checkbox" id="hasVideo" checked> With a video</label>
+    <span class="muted small" id="shown"></span>
+  </div>
+  <div class="card"><div class="scroll"><table class="stack">
+    <thead><tr><th>Date</th><th style="text-align:left">Balls (drop order when known)</th><th style="text-align:left">Status</th><th></th></tr></thead>
+    <tbody id="rows"></tbody></table></div>
+    <div class="controls" style="margin-bottom:0">
+      <button class="plain" id="more">Show more</button>
+    </div>
+  </div>
 </main>
-<script src="assets/common.js?v=202612161838"></script>
+<script src="assets/common.js?v=202612161856"></script>
 <script>
 "use strict";
 let game = frame("drop.html", g => { game = g; setup(); });
-let d;
+let d, list = [], shown = 0;
 const POS = ["1st", "2nd", "3rd", "4th", "5th"];
+const PAGE = 100;
 
 async function setup() {
   d = await loadGame(game);
@@ -39,8 +81,11 @@ async function setup() {
   const periods = d.rules.filter(r => d.draws.some(dr => dr.drop && inRule(dr, r)));
   sel.innerHTML = periods.map(r => `<option value="${r.start}">${periodName(r)} · balls 1–${r.white_max}</option>`).reverse().join("");
   render();
+  setupVerify();
+  if (location.hash === "#verify") document.getElementById("verify").scrollIntoView();
 }
 
+// ---------- the heat map ----------
 function render() {
   const r = d.rules.find(x => x.start === document.getElementById("period").value);
   const draws = d.draws.filter(dr => dr.drop && inRule(dr, r));
@@ -55,12 +100,12 @@ function render() {
   for (let p = 0; p < 5; p++) for (let n = 1; n <= N; n++) { lo = Math.min(lo, grid[p][n]); hi = Math.max(hi, grid[p][n]); }
   document.getElementById("lo").textContent = lo;
   document.getElementById("hi").textContent = hi;
-  const steps = ["--seq-0", "--seq-1", "--seq-2", "--seq-3", "--seq-4", "--seq-5"];
-  const colorOf = c => `var(${steps[Math.min(5, Math.floor(6 * (c - lo) / (hi - lo + 1e-9)))]})`;
+  document.getElementById("ramp").style.background = IRONBOW_CSS;
+  const colorOf = c => rgb(ironbow((c - lo) / (hi - lo || 1)));
 
-  const cell = 13, gap = 2, m = { l: 44, t: 8, b: 22 };
-  const W = m.l + N * (cell + gap), H = m.t + 5 * (cell + gap) + m.b;
-  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Heatmap of ball number by drop position" });
+  const cell = 13, gap = 2, m = { l: 50, r: 8, t: 10, b: 22 };
+  const W = m.l + N * (cell + gap) + m.r, H = m.t + 5 * (cell + gap) + m.b;
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Heat map of ball number by drop position" });
   for (let p = 0; p < 5; p++) {
     svg.append(svgEl("text", { x: m.l - 6, y: m.t + p * (cell + gap) + cell - 2, "text-anchor": "end" }, POS[p] + " out"));
     for (let n = 1; n <= N; n++) {
@@ -92,7 +137,57 @@ function render() {
       grid.reduce((a, row) => a + row[n], 0)}</td></tr>`).join("")}</tbody></table>`;
 }
 
+// ---------- help verify ----------
+function setupVerify() {
+  const total = d.draws.length;
+  const c = {};
+  d.draws.forEach(x => c[x.status] = (c[x.status] || 0) + 1);
+  const done = c.verified || 0;
+  document.getElementById("progressText").textContent =
+    `${fmt(done)} of ${fmt(total)} ${d.label} drawings verified`;
+  document.getElementById("bar").style.width = `${Math.max(done / total * 100, done ? 0.5 : 0)}%`;
+  document.getElementById("rule").textContent =
+    `Verified = owner's video check + ${d.reports_needed} matching viewer reports`;
+  document.getElementById("counts").innerHTML = Object.keys(STATUS).map(k =>
+    `<span>${statusBadge({ status: k })} <span class="muted small">${fmt(c[k] || 0)}</span></span>`).join("");
+  const years = [...new Set(d.draws.map(x => x.date.slice(0, 4)))].reverse();
+  document.getElementById("year").innerHTML = `<option value="">All years</option>` +
+    years.map(y => `<option>${y}</option>`).join("");
+  apply();
+}
+
+function apply() {
+  const f = document.getElementById("filter").value;
+  const y = document.getElementById("year").value;
+  list = d.draws.filter(x =>
+    (f === "all" || (f === "open" ? x.status !== "verified" : x.status === f)) &&
+    (!y || x.date.startsWith(y)) &&
+    (!document.getElementById("hasVideo").checked || x.video)
+  ).reverse();   // newest first
+  shown = 0;
+  document.getElementById("rows").innerHTML = "";
+  more();
+}
+
+function more() {
+  const chunk = list.slice(shown, shown + PAGE);
+  shown += chunk.length;
+  document.getElementById("rows").insertAdjacentHTML("beforeend", chunk.map(x => `
+    <tr><td>${fmtDate(x.date)}</td>
+      <td style="text-align:left">${ballsHtml(x, { small: true })}</td>
+      <td style="text-align:left">${statusBadge(x)}${x.reports ? ` <span class="muted small">${x.reports}/${d.reports_needed}</span>` : ""}${
+        x.video ? ` <span class="tag">▶ video</span>` : ""}</td>
+      <td><a href="drawing.html?game=${game}&date=${x.date}${x.status === "verified" ? "" : "&report=1"}">${
+        x.status === "verified" ? "Replay" : "Watch &amp; report"} →</a></td></tr>`).join(""));
+  document.getElementById("shown").textContent = `${fmt(shown)} of ${fmt(list.length)} shown`;
+  document.getElementById("more").style.display = shown < list.length ? "" : "none";
+}
+
 document.getElementById("period").addEventListener("change", render);
+document.getElementById("filter").addEventListener("change", apply);
+document.getElementById("year").addEventListener("change", apply);
+document.getElementById("hasVideo").addEventListener("change", apply);
+document.getElementById("more").addEventListener("click", more);
 setup();
 </script>
 </body>
