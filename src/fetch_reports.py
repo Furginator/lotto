@@ -7,7 +7,10 @@ published as CSV) and load them into lotto.db:
 Then data/sql/viewer_reports.sql checks each report against its drawing and
 marks which ones count (one per reporter per drawing).
 
-The sheet's CSV link goes in the REPORTS_CSV_URL environment variable.
+The sheet's CSV link goes in the REPORTS_CSV_URL environment variable. The same
+spreadsheet also holds the site visits tab (see fetch_visits.py), so each tab is
+asked for by its number (gid): a published link with no gid hands out whichever
+tab happens to be first.
 For a test without the sheet: python src/fetch_reports.py --file some.csv
 Robert Furuglyas 2026-12-15
 In loving memory of Patricia Furuglyas
@@ -27,6 +30,7 @@ from ingest import DB_PATH, RAW_DIR, SQL_DIR
 
 # constants
 OUT_FILE = RAW_DIR / "reports" / "responses.csv"
+RESPONSES_GID = "302664308"   # the "Responses" tab (a tab number, not a secret: useless without the link)
 COLUMNS = {   # form question -> column name in lotto.db
     "timestamp": "submitted",
     "game": "game",
@@ -44,6 +48,12 @@ def download(url: str) -> bytes:
     """The responses sheet as CSV bytes."""
     with urllib.request.urlopen(url, timeout=30) as resp:
         return resp.read()
+
+
+def tab_url(url: str, gid: str) -> str:
+    """The published CSV link, pointed at one tab."""
+    url = re.sub(r"&(gid|single)=[^&]*", "", url)
+    return f"{url}&gid={gid}&single=true"
 
 
 def clean_report(row: pd.Series) -> dict:
@@ -79,7 +89,7 @@ if __name__ == "__main__":
         url = os.environ.get("REPORTS_CSV_URL")
         if not url:
             raise SystemExit("Set the REPORTS_CSV_URL environment variable first (see README).")
-        OUT_FILE.write_bytes(download(url))
+        OUT_FILE.write_bytes(download(tab_url(url, RESPONSES_GID)))
 
     staged = pd.read_csv(OUT_FILE, dtype=str).fillna("")
     staged.columns = [COLUMNS.get(c.strip().lower(), c) for c in staged.columns]

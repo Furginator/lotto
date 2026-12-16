@@ -17,6 +17,7 @@ from ingest import DB_PATH
 # constants
 SITE_DIR = Path(__file__).resolve().parent.parent / "docs"
 DATA_DIR = SITE_DIR / "data"
+VISITS_SINCE = "2026-12-16"   # the day the visit counter went live
 ASSET_LINK = re.compile(r'(assets/(?:site\.css|common\.js))(?:\?v=\d+)?"')   # style/script links in the pages
 GAMES = {
     "powerball": {
@@ -170,6 +171,27 @@ def load_jackpots(conn: sqlite3.Connection, table: str, date_format: str) -> lis
     return out
 
 
+def load_visits(conn: sqlite3.Connection) -> dict | None:
+    """Visits and page views per day, views per page, visits per referring site (None until fetch_visits.py has run).
+    A visit is the first page someone opens (it didn't come from a click inside the site); later pages are views."""
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'cln_site_visits'").fetchone():
+        return None
+    days = conn.execute("""
+        SELECT day,
+               COUNT(*) AS views,
+               SUM(came_from <> 'inside') AS visits,
+               SUM(came_from <> 'inside' AND kind = 'new') AS new_visitors
+        FROM cln_site_visits GROUP BY day ORDER BY day""").fetchall()
+    pages = conn.execute("""
+        SELECT page, COUNT(*) FROM cln_site_visits GROUP BY page ORDER BY 2 DESC, 1""").fetchall()
+    sources = conn.execute("""
+        SELECT CASE WHEN came_from = '' THEN 'direct' ELSE came_from END AS source, COUNT(*)
+        FROM cln_site_visits WHERE came_from <> 'inside'      -- clicks within the site aren't a source
+        GROUP BY source ORDER BY 2 DESC, 1 LIMIT 20""").fetchall()
+    return {"since": VISITS_SINCE, "days": [list(r) for r in days],
+            "pages": [list(r) for r in pages], "sources": [list(r) for r in sources]}
+
+
 def stamp_versions(version: str) -> int:
     """
     Put ?v=<version> on every page's style and script links, so browsers
@@ -218,5 +240,11 @@ if __name__ == "__main__":
         path.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
         print(f"{path.name}: {len(data['draws'])} drawings, {len(data['jackpots'])} jackpots, "
               f"{path.stat().st_size / 1024:.0f} KB")
+    visits = load_visits(conn)
+    if visits is not None:   # no visit log yet (fetch_visits.py not run): leave visits.json as it is
+        path = DATA_DIR / "visits.json"
+        path.write_text(json.dumps(visits, separators=(",", ":")), encoding="utf-8")
+        print(f"{path.name}: {sum(d[2] for d in visits['days'])} visits, "
+              f"{sum(d[1] for d in visits['days'])} page views over {len(visits['days'])} days")
     version = datetime.now(UTC).strftime("%Y%m%d%H%M")
     print(f"{stamp_versions(version)} pages stamped with version {version}")

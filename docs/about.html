@@ -17,7 +17,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css?v=202612162339">
+<link rel="stylesheet" href="assets/site.css?v=202612162345">
 <style> main { max-width: 760px; } .card p, .card li { font-size: 15px; } </style>
 </head>
 <body>
@@ -57,6 +57,14 @@
       separately, so a number added in 2015 isn't called "cold" just because it wasn't around in 2010.</p>
   </div>
 
+  <div class="card" id="visits">
+    <h2>Site visits</h2>
+    <p class="muted small" id="visitNote"></p>
+    <div class="tiles" id="visitTiles"></div>
+    <div id="visitChart" style="margin-top:14px"></div>
+    <div class="grid" id="visitLists" style="margin-top:6px"></div>
+  </div>
+
   <div class="card">
     <h2>The fine print</h2>
     <p>Lotto Lab is not affiliated with, endorsed by, or connected to any lottery. Powerball and Mega Millions are
@@ -72,11 +80,56 @@
     <p class="muted">A dedication is coming soon.</p>
   </div>
 </main>
-<script src="assets/common.js?v=202612162339"></script>
+<script src="assets/common.js?v=202612162345"></script>
 <script>
 "use strict";
 frame("about.html", null);
 loadGame("powerball").then(d => document.getElementById("built").textContent = `Data last updated ${d.built}.`);
+
+// ---------- site visits (docs/data/visits.json, rebuilt nightly) ----------
+fetch("data/visits.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : null).then(v => {
+  const note = document.getElementById("visitNote");
+  if (!v) { document.getElementById("visits").remove(); return; }
+  const sum = i => v.days.reduce((a, d) => a + d[i], 0);
+  const since = fmtDate(v.since);
+  if (!v.days.length) { note.textContent = `Counting started ${since}. The numbers update each night.`; return; }
+  note.textContent = `Since ${since}, updated each night. A visit is someone arriving at the site; page views count every page they open.`;
+  document.getElementById("visitTiles").innerHTML = [
+    [sum(2), "visits"], [sum(3), "new visitors"], [sum(1), "page views"],
+  ].map(([n, k]) => `<div class="tile"><div class="v">${fmt(n)}</div><div class="k">${k}</div></div>`).join("");
+
+  // visits per day, last 60 days
+  const days = v.days.slice(-60);
+  const W = 900, H = 200, m = { l: 36, r: 8, t: 10, b: 24 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const top = niceMax(Math.max(...days.map(d => d[2]), 1));
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Visits per day" });
+  for (const f of [0, 0.5, 1]) {
+    const y = m.t + ih * (1 - f);
+    svg.append(svgEl("line", { x1: m.l, x2: W - m.r, y1: y, y2: y, stroke: "var(--grid)" }));
+    svg.append(svgEl("text", { x: m.l - 6, y: y + 4, "text-anchor": "end" }, fmt(top * f)));
+  }
+  const bw = iw / Math.max(days.length, 7);
+  days.forEach(([day, views, visits, fresh], i) => {
+    const h = ih * visits / top, x = m.l + i * bw;
+    svg.append(svgEl("rect", { x: x + 1, y: m.t + ih - h, width: Math.max(bw - 2, 1), height: h, rx: 2, fill: "var(--series-1)" }));
+    const hit = svgEl("rect", { x, y: m.t, width: bw, height: ih, fill: "transparent" });
+    hit.addEventListener("mousemove", e => showTip(e,
+      `<b>${fmtDate(day)}</b><br>${fmt(visits)} visits (${fmt(fresh)} new)<br>${fmt(views)} page views`));
+    hit.addEventListener("mouseleave", hideTip);
+    svg.append(hit);
+    if (i === 0 || i === days.length - 1 || (days.length > 10 && i % 7 === 0))
+      svg.append(svgEl("text", { x: x + bw / 2, y: H - 6, "text-anchor": "middle" }, fmtDate(day).replace(/,\s*\d{4}$/, "")));
+  });
+  document.getElementById("visitChart").append(svg);
+
+  const names = Object.fromEntries(PAGES);
+  names["index.html"] = "Home";
+  const list = (title, rows, label) => `<div><h3 class="small" style="margin:8px 0">${title}</h3><table><tbody>${
+    rows.slice(0, 8).map(([k, n]) => `<tr><td>${label(k)}</td><td>${fmt(n)}</td></tr>`).join("")}</tbody></table></div>`;
+  document.getElementById("visitLists").innerHTML =
+    list("Most viewed pages", v.pages, p => names[p] || p) +
+    list("Where visits came from", v.sources, s => s === "direct" ? "Typed in, bookmark or app" : s);
+});
 </script>
 </body>
 </html>
