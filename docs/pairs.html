@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pair finder – Lotto Lab</title>
-<link rel="stylesheet" href="assets/site.css?v=202612161635">
+<link rel="stylesheet" href="assets/site.css?v=202612161703">
 <style>
   #heat svg { width: 100%; max-width: 760px; height: auto; display: block; }
   #heat svg, #key svg { background: #000; border-radius: 10px; }   /* black in both themes */
@@ -49,7 +49,7 @@
   </div>
   <div class="card"><h2>Never together</h2><div class="small chips" id="never"></div></div>
 </main>
-<script src="assets/common.js?v=202612161635"></script>
+<script src="assets/common.js?v=202612161703"></script>
 <script>
 "use strict";
 let game = frame("pairs.html", g => { game = g; setup(); });
@@ -198,7 +198,29 @@ const RED = [222, 52, 60], BLUE = [40, 110, 230];
 const BASE = { r: RED, b: BLUE, c: [0, 140, 160], o: [215, 110, 30], pb: RED, mm: [200, 150, 40] };
 const VIVID = { r: [255, 24, 40], b: [20, 100, 255], c: [0, 225, 235], o: [255, 120, 0], pb: [255, 24, 40], mm: [255, 185, 0] };
 const DIAG = "c", DIAG_WORD = "cyan";
-const LOCK_GREEN = "#39ff14";   // rings and lines marking locked balls
+const LOCK_LINE = "rgba(0, 225, 235, 0.3)";   // cyan guide lines behind the dots, along locked balls' rows and columns
+// a guide line drawn underneath everything already on the map
+function guide(svg, x1, y1, x2, y2) {
+  svg.insertBefore(svgEl("line", { x1, y1, x2, y2, stroke: LOCK_LINE, "stroke-width": 2.5, "stroke-linecap": "round",
+    "pointer-events": "none" }), svg.querySelector("circle"));
+}
+// sights: cyan guide lines along the given rows and columns, broken around a cyan ring at every crossing
+// rows / cols are pixel positions; box is the map's edges
+function sights(svg, rows, cols, box, R) {
+  const ring = R + 3, gap = ring + 2.5;
+  const line = (fixed, from, to, breaks, across) => {
+    let start = from;
+    for (const b of [...breaks].sort((p, q) => p - q)) {
+      if (b - gap > start) across ? guide(svg, start, fixed, b - gap, fixed) : guide(svg, fixed, start, fixed, b - gap);
+      start = Math.max(start, b + gap);
+    }
+    if (start < to) across ? guide(svg, start, fixed, to, fixed) : guide(svg, fixed, start, fixed, to);
+  };
+  for (const y of rows) line(y, box.x0, box.x1, cols, true);
+  for (const x of cols) line(x, box.y0, box.y1, rows, false);
+  for (const y of rows) for (const x of cols)
+    svg.append(svgEl("circle", { cx: x, cy: y, r: ring, fill: "none", stroke: "rgba(0, 225, 235, 0.5)", "stroke-width": 1.5, "pointer-events": "none" }));
+}
 // ironbow: the thermal-camera palette, cold to white-hot
 const IRONBOW = [[0, [8, 2, 28]], [0.2, [45, 12, 125]], [0.4, [135, 20, 145]], [0.58, [215, 50, 60]],
   [0.75, [250, 130, 10]], [0.9, [255, 210, 60]], [1, [255, 250, 215]]];
@@ -229,7 +251,7 @@ function strength(together, share) {
   return Math.min(1, Math.max(0, (raw - stretch.lo) / (stretch.hi - stretch.lo || 1)));
 }
 function drawDot(svg, cx, cy, R, x, hueName, attrs = {}) {
-  const size = R * (0.3 + 0.75 * x);                 // about a third .. a touch past full size
+  const size = R;                                    // every dot the same size: color carries the strength
   if (x < 0) {                                       // never drawn together here: black, just a hit target
     svg.append(svgEl("circle", { cx, cy, r: R, fill: "transparent", ...attrs }));
     return;
@@ -274,7 +296,10 @@ function drawHeat(draws, max, bmax, label) {
   const sub = draws.filter(dr => locks.every(n => dr.whites.includes(n)) && (!lockB || dr.bonus === lockB));
   const named = setName(locks, lockB);
   const size = locks.length + (lockB ? 1 : 0);
-  const free = Array.from({ length: max }, (_, i) => i + 1).filter(n => !locked.has(n));
+  const every = Array.from({ length: max }, (_, i) => i + 1);
+  const free = every.filter(n => !locked.has(n));
+  // locked balls are drawn too (their rows and columns show what came up with them); the color scale
+  // is set by the free balls only, so the locked ones, which are in every one of these drawings, can't wash it out
 
   const cell = 10, gap = 1, m = { l: 26, t: 22 };
   const step = cell + gap, R = cell / 2 - 0.4;
@@ -298,28 +323,31 @@ function drawHeat(draws, max, bmax, label) {
     for (const x of free) for (const y of free) if (x < y) { lo = Math.min(lo, together[x][y]); hi = Math.max(hi, together[x][y]); }
     if (lo === Infinity) lo = 0;
     const dots = [];
-    for (const r of free) for (const c of free) {
+    for (const r of every) for (const c of every) {
       if (r === c) continue;
       const small = Math.min(r, c), big = Math.max(r, c);
       const n = before[r][c] + before[c][r];
-      dots.push({ r, c, small, big, share: n ? before[r][c] / n : 0, together: norm(together[small][big], lo, hi), none: !together[small][big] });
+      dots.push({ r, c, small, big, share: n ? before[r][c] / n : 0, together: norm(together[small][big], lo, hi),
+        none: !together[small][big], free: !locked.has(r) && !locked.has(c) });
     }
-    stretch = percentiles(dots.map(x => (x.together + x.share) / 2));
+    const scaleBy = dots.some(x => x.free) ? dots.filter(x => x.free) : dots;
+    stretch = percentiles(scaleBy.map(x => (x.together + x.share) / 2));
     for (const x of dots) {
       const [cx, cy] = at(x.r, x.c);
       drawDot(svg, cx, cy, R, x.none ? -1 : strength(x.together, x.share), "heat",
         { class: "cell", "data-a": x.small, "data-b": x.big });
     }
-    // down the diagonal: each free ball on its own (with the locks, that's a set one smaller than the pairs)
-    const single = Object.fromEntries(free.map(n => [n, sub.filter(dr => dr.whites.includes(n)).length]));
-    const sLo = Math.min(...Object.values(single)), sHi = Math.max(...Object.values(single));
-    for (const n of free) {
+    // down the diagonal: each ball on its own (with the locks, that's a set one smaller than the pairs)
+    const single = Object.fromEntries(every.map(n => [n, sub.filter(dr => dr.whites.includes(n)).length]));
+    const freeSingles = (free.length ? free : every).map(n => single[n]);
+    const sLo = Math.min(...freeSingles), sHi = Math.max(...freeSingles);
+    for (const n of every) {
       const [cx, cy] = at(n, n);
-      drawDot(svg, cx, cy, R, single[n] ? norm(single[n], sLo, sHi) : -1, DIAG, { class: "cell", "data-one": n });
+      drawDot(svg, cx, cy, R, single[n] ? Math.min(1, norm(single[n], sLo, sHi)) : -1, DIAG, { class: "cell", "data-one": n });
     }
-    // locked balls: a faint ring where their row and column cross
-    for (const n of locks) { const [cx, cy] = at(n, n);
-      svg.append(svgEl("circle", { cx, cy, r: R, fill: "none", stroke: LOCK_GREEN, "stroke-width": 1.8, "pointer-events": "none" })); }
+    // locked balls: a cyan sight on their diagonal dot, lines along their row and column
+    const [x0, y0] = at(1, 1), [x1, y1] = at(max, max);
+    sights(svg, locks.map(n => at(n, 1)[1]), locks.map(n => at(1, n)[0]), { x0, y0, x1, y1 }, R);   // rings at every crossing
     tip = t => t.one
       ? `<b>${named ? named + " + " : ""}${t.one}</b>: ${single[t.one]} of ${fmt(sub.length)} drawings<br>tap to lock it in`
       : `<b>${named ? named + " + " : ""}${t.a} & ${t.b}</b>: ${both(+t.a, +t.b)} times together<br>` +
@@ -339,31 +367,30 @@ function drawHeat(draws, max, bmax, label) {
   } else {
     // white ball (columns) against bonus ball (rows)
     const count = Array.from({ length: bmax + 1 }, () => new Array(max + 1).fill(0));
-    for (const dr of sub) if (dr.bonus <= bmax) for (const w of dr.whites) if (w <= max && !locked.has(w)) count[dr.bonus][w]++;
+    for (const dr of sub) if (dr.bonus <= bmax) for (const w of dr.whites) if (w <= max) count[dr.bonus][w]++;
     const vals = [];
     for (let r = 1; r <= bmax; r++) for (const c of free) vals.push(count[r][c]);
     const lo = Math.min(...vals), hi = Math.max(...vals);
     stretch = percentiles(vals.map(v => norm(v, lo, hi)));
-    for (let r = 1; r <= bmax; r++) for (const c of free) {
-      const [cx, cy] = at(r, c), v = norm(count[r][c], lo, hi);
-      drawDot(svg, cx, cy, R, strength(v, v), bonusHue(), { class: "cell", "data-w": c, "data-pb": r });
+    // a locked white ball is in every one of these drawings, so its column gets its own scale
+    const lockedCol = Object.fromEntries(locks.map(n => { const col = Array.from({ length: bmax }, (_, i) => count[i + 1][n]);
+      return [n, [Math.min(...col), Math.max(...col)]]; }));
+    for (let r = 1; r <= bmax; r++) for (const c of every) {
+      const [clo, chi] = lockedCol[c] || [lo, hi];
+      const [cx, cy] = at(r, c), v = Math.min(1, norm(count[r][c], clo, chi));
+      drawDot(svg, cx, cy, R, count[r][c] ? strength(v, v) : -1, bonusHue(), { class: "cell", "data-w": c, "data-pb": r });
     }
-    for (const n of locks) {                                   // locked balls: their empty column, marked
-      const [cx] = at(1, n);
-      svg.append(svgEl("line", { x1: cx, x2: cx, y1: m.t, y2: m.t + bmax * step - gap, stroke: LOCK_GREEN, "stroke-width": 1.5, "pointer-events": "none" }));
-    }
-    if (pickedB && pickedB <= bmax) {                          // the locked bonus ball's row, outlined
-      const [, cy] = at(pickedB, 1);
-      svg.append(svgEl("rect", { x: m.l - 2, y: cy - step / 2, width: max * step + 2, height: step, rx: 5,
-        fill: "none", stroke: LOCK_GREEN, "stroke-width": 1.5, "pointer-events": "none" }));
-    }
+    // locked balls: a cyan line behind their column, and behind the locked bonus ball's row
+    const [x0, y0] = at(1, 1), [x1, y1] = at(bmax, max);
+    // with a bonus ball locked too, a ring sits where its row meets each locked column
+    sights(svg, pickedB && pickedB <= bmax ? [at(pickedB, 1)[1]] : [], locks.map(n => at(1, n)[0]), { x0, y0, x1, y1 }, R);
     tip = t => `<b>${named ? named + " + " : ""}${t.w} + ${d.bonus} ${t.pb}</b>: ${count[t.pb][t.w]} drawings<br>tap to lock both in`;
     drawKey(lo, hi, "bonus");
     document.getElementById("heatTitle").textContent = `White balls + ${d.bonus}` + (named ? ` with ${named}` : "");
     document.getElementById("heatNote").textContent =
       `${label}: ${named ? `${fmt(sub.length)} drawing${sub.length === 1 ? "" : "s"} had ${named}. ` : ""}Columns are white balls, rows are the ${d.bonus}. ` +
       `Each dot is how often that white ball and that ${d.bonus} came up in the same drawing` +
-      `${named ? `, alongside ${named}` : ""}. Bigger and whiter means more often. Tap a dot to lock in that white ball and ${d.bonus}.`;
+      `${named ? `, alongside ${named}` : ""}. Brighter means more often, black means never. Tap a dot to lock in that white ball and ${d.bonus}.`;
   }
 
   svg.addEventListener("mousemove", e => {
@@ -429,7 +456,7 @@ function drawKey(lo, hi, mode) {
       `<br>Hotter (toward yellow and white): drawn together more often, and that ball came out first more often` +
       `<br>Colder (toward purple and black): the opposite. Black: never drawn together` +
       `<br>${DIAG_WORD[0].toUpperCase() + DIAG_WORD.slice(1)}, down the diagonal: single balls, brighter = drawn more often`
-    : `${game === "mega_millions" ? "Gold" : "Red"}: a white ball and a ${d.bonus} in the same drawing<br>Bigger and whiter: more often<br>Smaller and darker: less often`;
+    : `${game === "mega_millions" ? "Gold" : "Red"}: a white ball and a ${d.bonus} in the same drawing<br>Brighter (toward white): more often<br>Darker: less often. Black: never`;
 }
 
 function listPairs({ together, next }, max) {
