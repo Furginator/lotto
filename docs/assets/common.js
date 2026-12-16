@@ -6,7 +6,6 @@ const GAMES = {
   mega_millions: { label: "Mega Millions", bonus: "Mega Ball" },
 };
 const PAGES = [
-  ["check.html", "Check my numbers"],
   ["pairs.html", "Combo finder"],
   ["number.html", "Number profile"],
   ["drawing.html", "Replay"],

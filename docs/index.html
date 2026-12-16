@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lotto Lab – drawing history, drop order and number tools</title>
 <meta name="description" content="Every Powerball and Mega Millions drawing, the order the balls came out of the machine, and tools to check your numbers.">
-<link rel="stylesheet" href="assets/site.css?v=202612161826">
+<link rel="stylesheet" href="assets/site.css?v=202612161838">
 </head>
 <body>
 <main>
@@ -20,13 +20,10 @@
 
   <h2 style="margin-top:28px">Tools</h2>
   <div class="grid" style="margin-top:10px">
-    <a class="card" data-link="check.html"><h2>Check my numbers</h2>
-      <p class="muted small">Play the same numbers every time, or pick birthdays and lucky numbers? Enter a ticket and see
-        how it would have done in every past drawing: each prize level it hit, its closest calls, and where its numbers
-        sit next to real drawings.</p></a>
     <a class="card" data-link="pairs.html"><h2>Combo finder</h2>
-      <p class="muted small">Lock in one to five balls, plus the Powerball or Mega Ball if you like, and see every drawing they shared,
-        what came up alongside them, and a heat map of every combo.</p></a>
+      <p class="muted small">Check your numbers, birthdays and lucky picks. Lock in one to five balls, plus the Powerball or
+        Mega Ball if you like, and see every drawing they shared, what came up alongside them, and a heat map of every combo.
+        Lock in a whole ticket to see every prize level it would have hit and its closest calls.</p></a>
     <a class="card" data-link="drawing.html"><h2>Drawing replay</h2>
       <p class="muted small">Pick any date and watch the balls come out in the machine's order, with a link to the
         official video.</p></a>
@@ -49,7 +46,7 @@
       <a data-link="about.html">More about the data →</a></p>
   </div>
 </main>
-<script src="assets/common.js?v=202612161826"></script>
+<script src="assets/common.js?v=202612161838"></script>
 <script>
 "use strict";
 const game = frame("index.html", null);
@@ -64,7 +61,7 @@ document.querySelectorAll("[data-link]").forEach(a => a.href = a.dataset.link + 
     const withDrop = d.draws.filter(x => x.drop).length;
     const card = document.createElement("a");
     card.className = "card";
-    card.href = "check.html?game=" + key;
+    card.href = `pairs.html?game=${key}&lock=${[...last.whites].sort((a, b) => a - b).join(",")}&lockb=${last.bonus}`;
     card.innerHTML = `
       <div class="muted small">${d.label} · latest drawing</div>
       <h2 style="margin:4px 0 10px">${fmtDate(last.date)} ${orderTag(last)}</h2>

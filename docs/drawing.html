@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Drawing replay – Lotto Lab</title>
-<link rel="stylesheet" href="assets/site.css?v=202612161826">
+<link rel="stylesheet" href="assets/site.css?v=202612161838">
 </head>
 <body>
 <main>
@@ -18,7 +18,7 @@
   </div>
   <div id="out"></div>
 </main>
-<script src="assets/common.js?v=202612161826"></script>
+<script src="assets/common.js?v=202612161838"></script>
 <script>
 "use strict";
 let game = frame("drawing.html", g => { game = g; setup(); });
@@ -89,7 +89,7 @@ function render() {
         <button class="plain" id="again">↻ Replay</button>
         <a class="plain" style="padding:7px 14px;border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--ink)"
            href="${videoLink(game, dr.date, dr.video)}" target="_blank" rel="noopener">▶ ${dr.video ? "Open on YouTube" : "Find the official video"}</a>
-        <a class="small" href="check.html?game=${game}&t=${[...dr.whites, dr.bonus].join("-")}">Check these numbers →</a>
+        <a class="small" href="pairs.html?game=${game}&lock=${[...dr.whites].sort((a, b) => a - b).join(",")}&lockb=${dr.bonus}">Check these numbers →</a>
       </div>
     </div>
 
