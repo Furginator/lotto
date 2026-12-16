@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pair finder – Lotto Lab</title>
-<link rel="stylesheet" href="assets/site.css?v=202612161522">
+<link rel="stylesheet" href="assets/site.css?v=202612161635">
 <style>
   #heat svg { width: 100%; max-width: 760px; height: auto; display: block; }
   #heat svg, #key svg { background: #000; border-radius: 10px; }   /* black in both themes */
   #heat svg text, #key svg text { fill: #b5b5b5; }
   #heat .cell { cursor: pointer; }
+  .lock { margin-right: 4px; }
   .legend { display: flex; gap: 14px; align-items: center; font-size: 13px; color: var(--ink2); margin-top: 10px; flex-wrap: wrap; }
   .legend svg { width: 300px; max-width: 100%; height: auto; }
   .chips { display: flex; flex-wrap: wrap; gap: 10px 18px; }
@@ -19,25 +20,26 @@
 <body>
 <main>
   <h1>Pair finder</h1>
-  <p class="sub">Pick two white balls and see every drawing they came up in together, how often they came out
-    back to back, and which pairs show up together the most.</p>
+  <p class="sub">Lock in one to five white balls, and the Powerball if you like, and see every drawing they came up
+    in together. The map shows what came up alongside them; tap a dot to lock it in too.</p>
 
   <div class="controls">
-    <label>Ball <select id="a"></select></label>
-    <label>and <select id="b"></select></label>
     <label>Drawings <select id="period"></select></label>
+    <label>Map <select id="mapMode"><option value="pairs">White balls only</option><option value="bonus">White balls + Powerball</option></select></label>
+    <label>Lock in <select class="lock"></select><select class="lock"></select><select class="lock"></select><select class="lock"></select><select class="lock"></select></label>
+    <label id="lockBWrap"><span id="bonusName">Powerball</span> <select id="lockB"></select></label>
+    <button id="clear" type="button">Clear</button>
   </div>
 
-  <div id="pair"></div>
-
   <div class="card">
-    <h2>Every pair at a glance</h2>
+    <h2 id="heatTitle">Every pair at a glance</h2>
     <p class="muted small" id="heatNote"></p>
     <div id="heat"></div>
     <div class="legend"><div id="key"></div>
-      <div>Red, above the diagonal: the smaller number came out first<br>Blue, below the diagonal: the bigger number came out first
-        <br>Bigger and whiter: drawn together more often, and that ball came out first more often<br>Smaller and darker: the opposite</div></div>
+      <div id="legendText"></div></div>
   </div>
+
+  <div id="pair"></div>
 
   <div class="grid" style="margin-top:18px">
     <div class="card"><h2>Most often together</h2><div class="chips" id="top"></div></div>
@@ -47,7 +49,7 @@
   </div>
   <div class="card"><h2>Never together</h2><div class="small chips" id="never"></div></div>
 </main>
-<script src="assets/common.js?v=202612161522"></script>
+<script src="assets/common.js?v=202612161635"></script>
 <script>
 "use strict";
 let game = frame("pairs.html", g => { game = g; setup(); });
@@ -60,29 +62,27 @@ async function setup() {
   per.innerHTML = d.rules.map(r => `<option value="${r.start}">${periodName(r)} · balls 1–${r.white_max}</option>`)
     .reverse().join("") + `<option value="all">All drawings</option>`;
   const q = new URLSearchParams(location.search);
-  const max = d.current.white_max;
   const opts = Array.from({ length: d.maxWhite }, (_, i) => `<option>${i + 1}</option>`).join("");
-  document.getElementById("a").innerHTML = opts;
-  document.getElementById("b").innerHTML = opts;
-  let a = Number(q.get("a")) || 0, b = Number(q.get("b")) || 0;
-  if (!a || !b || a === b) [a, b] = topPairOfCurrentRules(max);
-  document.getElementById("a").value = Math.min(a, b);
-  document.getElementById("b").value = Math.max(a, b);
+  // the map's locks
+  const none = `<option value="">–</option>`;
+  document.querySelectorAll(".lock").forEach(sel => sel.innerHTML = none + opts);
+  document.getElementById("lockB").innerHTML = none +
+    Array.from({ length: d.maxBonus }, (_, i) => `<option>${i + 1}</option>`).join("");
+  document.getElementById("bonusName").textContent = d.bonus;
+  document.querySelector('#mapMode option[value="bonus"]').textContent = `White balls + ${d.bonus}`;
+  document.getElementById("mapMode").value = q.get("map") === "bonus" ? "bonus" : "pairs";
+  let locks = (q.get("lock") || "").split(",").map(Number).filter(n => n >= 1 && n <= d.maxWhite);
+  if (!locks.length && q.get("a") && q.get("b")) locks = [+q.get("a"), +q.get("b")];   // older pair links
+  document.querySelectorAll(".lock").forEach((sel, i) => sel.value = locks[i] || "");
+  document.getElementById("lockB").value = Number(q.get("lockb")) || "";
   render();
-}
-
-function topPairOfCurrentRules(max) {
-  const c = countPairs(d.draws.filter(dr => inRule(dr, d.current)), max).together;
-  let best = [1, 2], hi = -1;
-  for (let a = 1; a <= max; a++) for (let b = a + 1; b <= max; b++) if (c[a][b] > hi) { hi = c[a][b]; best = [a, b]; }
-  return best;
 }
 
 function periodDraws() {
   const v = document.getElementById("period").value;
-  if (v === "all") return { draws: d.draws, max: d.maxWhite, label: "all drawings" };
+  if (v === "all") return { draws: d.draws, max: d.maxWhite, bmax: d.maxBonus, label: "all drawings" };
   const r = d.rules.find(x => x.start === v);
-  return { draws: d.draws.filter(dr => inRule(dr, r)), max: r.white_max, label: periodName(r) };
+  return { draws: d.draws.filter(dr => inRule(dr, r)), max: r.white_max, bmax: r.bonus_max, label: periodName(r) };
 }
 
 // together[a][b] (a < b): drawings with both
@@ -105,63 +105,86 @@ function countPairs(draws, max) {
   return { together, before, next };
 }
 
-// ---------- the chosen pair ----------
+// ---------- the locked set ----------
 function render() {
-  let a = Number(document.getElementById("a").value), b = Number(document.getElementById("b").value);
-  if (a > b) [a, b] = [b, a];
+  const ms = mapState();
   const url = new URL(location.href);
-  url.searchParams.set("a", a);
-  url.searchParams.set("b", b);
+  for (const k of ["a", "b"]) url.searchParams.delete(k);
+  for (const [k, v] of [["map", ms.mode === "bonus" ? "bonus" : ""], ["lock", ms.locks.join(",")], ["lockb", ms.lockB || ""]])
+    v ? url.searchParams.set(k, v) : url.searchParams.delete(k);
   history.replaceState(null, "", url);
 
-  const { draws, max, label } = periodDraws();
-  const pairOut = document.getElementById("pair");
-  if (a === b) {
-    pairOut.innerHTML = `<div class="card"><p class="muted">Pick two different balls.</p></div>`;
-  } else {
-    // drawings where both balls were in the machine
-    const eligible = draws.filter(dr => b <= ruleFor(d, dr.date).white_max);
-    const expected = eligible.reduce((s, dr) => { const N = ruleFor(d, dr.date).white_max; return s + 20 / (N * (N - 1)); }, 0);
-    const both = eligible.filter(dr => dr.whites.includes(a) && dr.whites.includes(b));
-    const withDrop = eligible.filter(dr => dr.drop);
-    const backToBack = both.filter(dr => dr.drop && Math.abs(dr.drop.indexOf(a) - dr.drop.indexOf(b)) === 1);
-    const ordered = both.filter(dr => dr.drop);
-    const aFirst = ordered.filter(dr => dr.drop.indexOf(a) < dr.drop.indexOf(b)).length;
-    const aThenB = backToBack.filter(dr => dr.drop.indexOf(b) - dr.drop.indexOf(a) === 1).length;
-    let longest = 0, gap = 0;
-    for (const dr of eligible) { if (both.includes(dr)) gap = 0; else longest = Math.max(longest, ++gap); }
-    const last = both.at(-1);
-    const since = last ? eligible.length - 1 - eligible.indexOf(last) : null;
-    const pairSet = new Set([a, b]);
+  const { draws, max, bmax, label } = periodDraws();
+  drawHeat(draws, max, bmax, label);
+  setCard(draws, label, ms);
+}
 
-    const rows = [...both].reverse().slice(0, 100).map(dr => {
-      const pa = dr.drop ? dr.drop.indexOf(a) + 1 : 0, pb = dr.drop ? dr.drop.indexOf(b) + 1 : 0;
-      const note = dr.drop ? `out ${ordinal(Math.min(pa, pb))} & ${ordinal(Math.max(pa, pb))}${Math.abs(pa - pb) === 1 ? " · back to back" : ""}` : "sorted";
-      return `<tr><td>${fmtDate(dr.date)}</td>
-        <td style="text-align:left"><a href="drawing.html?game=${game}&date=${dr.date}">${ballsHtml(dr, { hits: pairSet, small: true })}</a></td>
-        <td class="small">${note}</td></tr>`;
-    }).join("");
 
-    pairOut.innerHTML = `
-      <div class="card">
-        <h2><span class="balls"><span class="ball">${a}</span><span class="ball">${b}</span></span> together</h2>
-        <p class="muted small">${label}: ${fmt(eligible.length)} drawings that had both balls in the machine.</p>
-        <div class="tiles">
-          <div class="tile"><div class="v">${fmt(both.length)}</div><div class="k">times drawn together</div></div>
-          <div class="tile"><div class="v">${expected.toFixed(1)}</div><div class="k">expected for a pair over these drawings</div></div>
-          <div class="tile"><div class="v">${fmt(aFirst)} : ${fmt(ordered.length - aFirst)}</div><div class="k">${a} came out first : ${b} came out first (${fmt(ordered.length)} with drop order)</div></div>
-          <div class="tile"><div class="v">${fmt(backToBack.length)}</div><div class="k">back to back: ${a} then ${b} ${fmt(aThenB)}×, ${b} then ${a} ${fmt(backToBack.length - aThenB)}× (of ${fmt(withDrop.length)} drawings with drop order)</div></div>
-          <div class="tile"><div class="v">${last ? fmt(since) : "–"}</div><div class="k">${last ? `drawings since they last met (${fmtDate(last.date)})` : "never together here"}</div></div>
-          <div class="tile"><div class="v">${fmt(longest)}</div><div class="k">longest wait between meetings, in drawings</div></div>
-        </div>
-      </div>
-      <div class="card">
-        <h2>Drawings with both</h2>
-        <p class="muted small">Newest first, in drop order where it's known. The pair is highlighted.</p>
-        ${rows ? `<div class="scroll"><table class="stack"><tbody>${rows}</tbody></table></div>` : `<p class="muted">None in these drawings.</p>`}
-      </div>`;
+
+function setCard(draws, label, { locks, lockB }) {
+  const out = document.getElementById("pair");
+  if (!locks.length && !lockB) {
+    out.innerHTML = `<div class="card"><p class="muted">Lock in a ball above, or tap a dot on the map, to see that set's record.</p></div>`;
+    return;
   }
-  drawHeat(draws, max, label, a, b);
+  const k = locks.length, sorted = [...locks].sort((x, y) => x - y), big = Math.max(0, ...locks);
+  // drawings where every locked ball was in the machine
+  const eligible = draws.filter(dr => { const r = ruleFor(d, dr.date); return big <= r.white_max && lockB <= r.bonus_max; });
+  const expected = eligible.reduce((s, dr) => { const r = ruleFor(d, dr.date);
+    return s + comb(r.white_max - k, 5 - k) / comb(r.white_max, 5) * (lockB ? 1 / r.bonus_max : 1); }, 0);
+  const both = eligible.filter(dr => locks.every(n => dr.whites.includes(n)) && (!lockB || dr.bonus === lockB));
+  const ordered = both.filter(dr => dr.drop);
+  const spots = dr => sorted.map(n => dr.drop.indexOf(n) + 1).sort((x, y) => x - y);
+  const inRow = dr => { const p = spots(dr); return p.at(-1) - p[0] === k - 1; };
+  let longest = 0, gap = 0;
+  const hit = new Set(both);
+  for (const dr of eligible) { if (hit.has(dr)) gap = 0; else longest = Math.max(longest, ++gap); }
+  const last = both.at(-1);
+  const since = last ? eligible.length - 1 - eligible.indexOf(last) : null;
+  const withDrop = `(${fmt(ordered.length)} with drop order)`;
+
+  const tiles = [
+    [fmt(both.length), "times drawn together"],
+    [expected < 10 ? expected.toFixed(expected < 1 ? 2 : 1) : fmt(Math.round(expected)), `expected for a set like this over these drawings`],
+  ];
+  if (k === 1) {
+    const first = ordered.filter(dr => dr.drop[0] === locks[0]).length;
+    tiles.push([fmt(first), `times ${locks[0]} came out first ${withDrop}`]);
+  } else if (k === 2) {
+    const [a, b] = sorted;
+    const aFirst = ordered.filter(dr => dr.drop.indexOf(a) < dr.drop.indexOf(b)).length;
+    const b2b = ordered.filter(inRow), aThenB = b2b.filter(dr => dr.drop.indexOf(b) - dr.drop.indexOf(a) === 1).length;
+    tiles.push([`${fmt(aFirst)} : ${fmt(ordered.length - aFirst)}`, `${a} came out first : ${b} came out first ${withDrop}`]);
+    tiles.push([fmt(b2b.length), `back to back: ${a} then ${b} ${fmt(aThenB)}×, ${b} then ${a} ${fmt(b2b.length - aThenB)}×`]);
+  } else if (k >= 3) {
+    tiles.push([fmt(ordered.filter(inRow).length), `times they all came out in a row ${withDrop}`]);
+  }
+  tiles.push([last ? fmt(since) : "–", last ? `drawings since they last came up (${fmtDate(last.date)})` : "never together here"]);
+  tiles.push([fmt(longest), "longest wait between, in drawings"]);
+
+  const hits = new Set(locks);
+  const rows = [...both].reverse().slice(0, 100).map(dr => {
+    const note = !dr.drop ? "sorted" : k === 0 ? "" :
+      `out ${spots(dr).map(ordinal).join(", ").replace(/, ([^,]*)$/, " & $1")}${k >= 2 && inRow(dr) ? (k === 2 ? " · back to back" : " · in a row") : ""}`;
+    return `<tr><td>${fmtDate(dr.date)}</td>
+      <td style="text-align:left"><a href="drawing.html?game=${game}&date=${dr.date}">${ballsHtml(dr, { hits, small: true, bonusHit: lockB && dr.bonus === lockB })}</a></td>
+      <td class="small">${note}</td></tr>`;
+  }).join("");
+  const tint = game === "mega_millions" ? "mm" : "pb";
+  const title = `<span class="balls">${sorted.map(n => `<span class="ball">${n}</span>`).join("")}${
+    lockB ? `<span class="ball bonus ${tint}">${lockB}</span>` : ""}</span>`;
+
+  out.innerHTML = `
+    <div class="card">
+      <h2>${title} together</h2>
+      <p class="muted small">${label}: ${fmt(eligible.length)} drawings that had ${k > 1 || lockB ? "all of them" : "it"} in the machine.</p>
+      <div class="tiles">${tiles.map(([v, t]) => `<div class="tile"><div class="v">${v}</div><div class="k">${t}</div></div>`).join("")}</div>
+    </div>
+    <div class="card">
+      <h2>Drawings with ${setName(locks, lockB)} (${fmt(both.length)})</h2>
+      <p class="muted small">Newest first${both.length > 100 ? ", the latest 100" : ""}, in drop order where it's known. The locked balls are highlighted.</p>
+      ${rows ? `<div class="scroll"><table class="stack"><tbody>${rows}</tbody></table></div>` : `<p class="muted">None in these drawings. Unlock one to widen it.</p>`}
+    </div>`;
 }
 
 function ordinal(n) { return ["", "1st", "2nd", "3rd", "4th", "5th"][n]; }
@@ -170,7 +193,23 @@ function ordinal(n) { return ["", "1st", "2nd", "3rd", "4th", "5th"][n]; }
 // Colors: red = row ball came out first, blue = column ball first; an even split fades
 // into the background (black in dark mode). Brightness = times together.
 const RED = [222, 52, 60], BLUE = [40, 110, 230];
-const VIVID = { r: [255, 24, 40], b: [20, 100, 255] };   // the most saturated rims, for the brightest dots
+// heat: white-ball pairs (ironbow), c: single balls down the diagonal (cyan)
+// pb / mm: the bonus-ball map, in that game's own ball color (red Powerball, gold Mega Ball)
+const BASE = { r: RED, b: BLUE, c: [0, 140, 160], o: [215, 110, 30], pb: RED, mm: [200, 150, 40] };
+const VIVID = { r: [255, 24, 40], b: [20, 100, 255], c: [0, 225, 235], o: [255, 120, 0], pb: [255, 24, 40], mm: [255, 185, 0] };
+const DIAG = "c", DIAG_WORD = "cyan";
+const LOCK_GREEN = "#39ff14";   // rings and lines marking locked balls
+// ironbow: the thermal-camera palette, cold to white-hot
+const IRONBOW = [[0, [8, 2, 28]], [0.2, [45, 12, 125]], [0.4, [135, 20, 145]], [0.58, [215, 50, 60]],
+  [0.75, [250, 130, 10]], [0.9, [255, 210, 60]], [1, [255, 250, 215]]];
+function ironbow(x) {
+  for (let i = 1; i < IRONBOW.length; i++) if (x <= IRONBOW[i][0]) {
+    const [a, ca] = IRONBOW[i - 1], [b, cb] = IRONBOW[i];
+    return mix(ca, cb, (x - a) / (b - a));
+  }
+  return IRONBOW.at(-1)[1];
+}
+const bonusHue = () => game === "mega_millions" ? "mm" : "pb";
 const dull = c => { const g = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]; return mix(c, [g, g, g], 0.65); };   // washed out
 const mix = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
 const rgb = c => `rgb(${c.map(Math.round).join(",")})`;
@@ -190,100 +229,207 @@ function strength(together, share) {
   return Math.min(1, Math.max(0, (raw - stretch.lo) / (stretch.hi - stretch.lo || 1)));
 }
 function drawDot(svg, cx, cy, R, x, hueName, attrs = {}) {
-  const hue = hueName === "r" ? RED : BLUE;
   const size = R * (0.3 + 0.75 * x);                 // about a third .. a touch past full size
+  if (x < 0) {                                       // never drawn together here: black, just a hit target
+    svg.append(svgEl("circle", { cx, cy, r: R, fill: "transparent", ...attrs }));
+    return;
+  }
+  if (hueName === "heat" || hueName === "c") {       // pairs and single balls: color only, one size
+    if (hueName === "c") {
+      svg.append(svgEl("circle", { cx, cy, r: R, fill: rgb(mix([0, 0, 0], mix(dull(BASE.c), VIVID.c, x), 0.2 + 0.8 * x)), "pointer-events": "none" }));
+      svg.append(svgEl("circle", { cx, cy, r: R, fill: "transparent", ...attrs }));
+      return;
+    }
+    svg.append(svgEl("circle", { cx, cy, r: R, fill: rgb(ironbow(x)), "pointer-events": "none" }));   // thermal: color only, one size
+    svg.append(svgEl("circle", { cx, cy, r: R, fill: "transparent", ...attrs }));
+    return;
+  }
+  const hue = BASE[hueName];
   let c = mix([0, 0, 0], mix(dull(hue), VIVID[hueName], x), 0.2 + 0.8 * x);   // dark and dull .. bright and vivid
   c = mix(c, [255, 255, 255], 0.85 * Math.max(0, (x - 0.5) / 0.5) ** 1.5);   // top half heads to white
   svg.append(svgEl("circle", { cx, cy, r: size, fill: rgb(c), "pointer-events": "none" }));
   svg.append(svgEl("circle", { cx, cy, r: R, fill: "transparent", ...attrs }));   // full-size target for hover and taps
 }
 
+// ---------- the map's locks ----------
+// Locking balls narrows the map to drawings that had all of them, so each dot becomes a bigger set:
+// 0 locked = pairs, 1 = sets of 3, 2 = sets of 4, 3 = all 5 (and lock the bonus ball too for 5 + bonus).
+// The bonus map puts white balls against the bonus ball instead; there, up to 4 whites can be locked.
+function mapState() {
+  const mode = document.getElementById("mapMode").value;
+  const sels = [...document.querySelectorAll(".lock")];
+  const locks = [...new Set(sels.filter(x => !x.hidden && x.value).map(x => +x.value))];
+  const lockB = Number(document.getElementById("lockB").value) || 0;
+  return { mode, locks, lockB };
+}
+const setName = (locks, lockB) => [...locks].sort((x, y) => x - y).join(" & ") + (lockB ? `${locks.length ? " + " : ""}${d.bonus} ${lockB}` : "");
+
 let lastKey = null, lastCounts = null;
-function drawHeat(draws, max, label, selA, selB) {
+function drawHeat(draws, max, bmax, label) {
   const key = `${game}|${document.getElementById("period").value}`;
   if (key !== lastKey) { lastCounts = countPairs(draws, max); lastKey = key; listPairs(lastCounts, max); }
-  const { together, before } = lastCounts;
-  const surface = [0, 0, 0], ink = [255, 255, 255];   // the map sits on black in both themes
-  const both = (r, c) => r < c ? together[r][c] : together[c][r];
-
-  let lo = Infinity, hi = 0;
-  for (let a = 1; a <= max; a++) for (let b = a + 1; b <= max; b++) { lo = Math.min(lo, together[a][b]); hi = Math.max(hi, together[a][b]); }
-  document.getElementById("heatNote").textContent =
-    `${label}: every pair shows up twice, once on each side of the diagonal. Dots above the diagonal are red and ` +
-    `stand for the smaller number coming out first; dots below are blue and stand for the bigger number. A dot grows and ` +
-    `turns whiter the more often the pair was drawn together and the more often its ball came out first; ` +
-    `weak pairs are small and dark. Tap a dot to look at that pair.`;
+  const { mode, locks, lockB: pickedB } = mapState();
+  const lockB = mode === "pairs" ? pickedB : 0;   // on the bonus map, the bonus ball is the rows: mark it, don't filter
+  const locked = new Set(locks);
+  const sub = draws.filter(dr => locks.every(n => dr.whites.includes(n)) && (!lockB || dr.bonus === lockB));
+  const named = setName(locks, lockB);
+  const size = locks.length + (lockB ? 1 : 0);
+  const free = Array.from({ length: max }, (_, i) => i + 1).filter(n => !locked.has(n));
 
   const cell = 10, gap = 1, m = { l: 26, t: 22 };
-  const step = cell + gap, W = m.l + max * step + 4, H = m.t + max * step + 4;
-  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img",
-    "aria-label": `Heatmap of every pair of balls: how often drawn together and which came out first, ${label}` });
-  for (let n = 1; n <= max; n++) if (n === 1 || n % 5 === 0) {
+  const step = cell + gap, R = cell / 2 - 0.4;
+  const rowsN = mode === "bonus" ? bmax : max;
+  const W = m.l + max * step + 4, H = m.t + rowsN * step + 4;
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Heatmap of ball sets, ${label}` });
+  for (let n = 1; n <= max; n++) if (n === 1 || n % 5 === 0)
     svg.append(svgEl("text", { x: m.l + (n - 1) * step + cell / 2, y: m.t - 6, "text-anchor": "middle", "font-size": 9 }, n));
+  for (let n = 1; n <= rowsN; n++) if (n === 1 || n % 5 === 0)
     svg.append(svgEl("text", { x: m.l - 4, y: m.t + (n - 1) * step + cell - 1, "text-anchor": "end", "font-size": 9 }, n));
-  }
-  // every dot's inputs first, so the brightness can be stretched over the range actually in the data
-  const dots = [];
-  for (let r = 1; r <= max; r++) for (let c = 1; c <= max; c++) {
-    if (r === c) continue;
-    const small = Math.min(r, c), big = Math.max(r, c);
-    const n = before[r][c] + before[c][r];                     // drawings with drop order for this pair
-    const share = n ? before[r][c] / n : 0;                    // how often the row ball came out first
-    dots.push({ r, c, small, big, share, together: (together[small][big] - lo) / (hi - lo || 1) });
-  }
-  const raws = dots.map(d => (d.together + d.share) / 2).sort((a, b) => a - b);
-  stretch = { lo: raws[Math.floor(raws.length * 0.01)], hi: raws[Math.floor(raws.length * 0.99)] };   // ignore the extreme 1% each end
+  const at = (r, c) => [m.l + (c - 1) * step + cell / 2, m.t + (r - 1) * step + cell / 2];
+  const percentiles = vals => { const v = [...vals].sort((x, y) => x - y);
+    return { lo: v[Math.floor(v.length * 0.01)] ?? 0, hi: v[Math.floor(v.length * 0.99)] ?? 1 }; };
+  const norm = (v, lo, hi) => (v - lo) / (hi - lo || 1);
+  let tip;
 
-  const R = cell / 2 - 0.4;
-  for (const d of dots) {
-    const cx = m.l + (d.c - 1) * step + cell / 2, cy = m.t + (d.r - 1) * step + cell / 2;
-    drawDot(svg, cx, cy, R, strength(d.together, d.share), d.r < d.c ? "r" : "b",
-      { class: "cell", "data-a": d.small, "data-b": d.big });
-    if ((d.r === selA && d.c === selB) || (d.r === selB && d.c === selA))
-      svg.append(svgEl("circle", { cx, cy, r: R + 1.8, fill: "none", stroke: "#fff", "stroke-width": 1.4, "pointer-events": "none" }));
+  if (mode === "pairs") {
+    const { together, before } = countPairs(sub, max);
+    const both = (r, c) => r < c ? together[r][c] : together[c][r];
+    let lo = Infinity, hi = 0;
+    for (const x of free) for (const y of free) if (x < y) { lo = Math.min(lo, together[x][y]); hi = Math.max(hi, together[x][y]); }
+    if (lo === Infinity) lo = 0;
+    const dots = [];
+    for (const r of free) for (const c of free) {
+      if (r === c) continue;
+      const small = Math.min(r, c), big = Math.max(r, c);
+      const n = before[r][c] + before[c][r];
+      dots.push({ r, c, small, big, share: n ? before[r][c] / n : 0, together: norm(together[small][big], lo, hi), none: !together[small][big] });
+    }
+    stretch = percentiles(dots.map(x => (x.together + x.share) / 2));
+    for (const x of dots) {
+      const [cx, cy] = at(x.r, x.c);
+      drawDot(svg, cx, cy, R, x.none ? -1 : strength(x.together, x.share), "heat",
+        { class: "cell", "data-a": x.small, "data-b": x.big });
+    }
+    // down the diagonal: each free ball on its own (with the locks, that's a set one smaller than the pairs)
+    const single = Object.fromEntries(free.map(n => [n, sub.filter(dr => dr.whites.includes(n)).length]));
+    const sLo = Math.min(...Object.values(single)), sHi = Math.max(...Object.values(single));
+    for (const n of free) {
+      const [cx, cy] = at(n, n);
+      drawDot(svg, cx, cy, R, single[n] ? norm(single[n], sLo, sHi) : -1, DIAG, { class: "cell", "data-one": n });
+    }
+    // locked balls: a faint ring where their row and column cross
+    for (const n of locks) { const [cx, cy] = at(n, n);
+      svg.append(svgEl("circle", { cx, cy, r: R, fill: "none", stroke: LOCK_GREEN, "stroke-width": 1.8, "pointer-events": "none" })); }
+    tip = t => t.one
+      ? `<b>${named ? named + " + " : ""}${t.one}</b>: ${single[t.one]} of ${fmt(sub.length)} drawings<br>tap to lock it in`
+      : `<b>${named ? named + " + " : ""}${t.a} & ${t.b}</b>: ${both(+t.a, +t.b)} times together<br>` +
+        `${t.a} came out first ${before[t.a][t.b]}×, ${t.b} first ${before[t.b][t.a]}×`;
+    drawKey(lo, hi, "pairs");
+    const setWord = ["pair", "set of 3", "set of 4", "set of 5"][locks.length];
+    document.getElementById("heatTitle").textContent = size ? `Everything drawn with ${named}` : "Every pair at a glance";
+    document.getElementById("heatNote").textContent = size
+      ? `${label}: ${fmt(sub.length)} drawing${sub.length === 1 ? "" : "s"} had ${named}. Each dot is a pair of other balls drawn alongside them, so every ` +
+        `dot is a ${setWord || "set"}${lockB ? " plus the " + d.bonus : ""}. Above the diagonal the smaller number came out first, below it the bigger one; hotter means more often, black means never. ` +
+        `The ${DIAG_WORD} dots down the middle are single balls drawn with ${named}. Tap any dot to lock it in too.`
+      : `${label}: every pair shows up twice, once on each side of the diagonal. Dots above the diagonal stand ` +
+        `for the smaller number coming out first; dots below stand for the bigger number. A dot ` +
+        `runs hotter, from black through purple and red to white, the more often the pair was drawn together and the more often its ball came out first; ` +
+        `pairs never drawn together stay black. The ${DIAG_WORD} dots down the middle are single balls. Tap a dot to lock in that pair, ` +
+        `or a ${DIAG_WORD} dot to lock in that ball.`;
+  } else {
+    // white ball (columns) against bonus ball (rows)
+    const count = Array.from({ length: bmax + 1 }, () => new Array(max + 1).fill(0));
+    for (const dr of sub) if (dr.bonus <= bmax) for (const w of dr.whites) if (w <= max && !locked.has(w)) count[dr.bonus][w]++;
+    const vals = [];
+    for (let r = 1; r <= bmax; r++) for (const c of free) vals.push(count[r][c]);
+    const lo = Math.min(...vals), hi = Math.max(...vals);
+    stretch = percentiles(vals.map(v => norm(v, lo, hi)));
+    for (let r = 1; r <= bmax; r++) for (const c of free) {
+      const [cx, cy] = at(r, c), v = norm(count[r][c], lo, hi);
+      drawDot(svg, cx, cy, R, strength(v, v), bonusHue(), { class: "cell", "data-w": c, "data-pb": r });
+    }
+    for (const n of locks) {                                   // locked balls: their empty column, marked
+      const [cx] = at(1, n);
+      svg.append(svgEl("line", { x1: cx, x2: cx, y1: m.t, y2: m.t + bmax * step - gap, stroke: LOCK_GREEN, "stroke-width": 1.5, "pointer-events": "none" }));
+    }
+    if (pickedB && pickedB <= bmax) {                          // the locked bonus ball's row, outlined
+      const [, cy] = at(pickedB, 1);
+      svg.append(svgEl("rect", { x: m.l - 2, y: cy - step / 2, width: max * step + 2, height: step, rx: 5,
+        fill: "none", stroke: LOCK_GREEN, "stroke-width": 1.5, "pointer-events": "none" }));
+    }
+    tip = t => `<b>${named ? named + " + " : ""}${t.w} + ${d.bonus} ${t.pb}</b>: ${count[t.pb][t.w]} drawings<br>tap to lock both in`;
+    drawKey(lo, hi, "bonus");
+    document.getElementById("heatTitle").textContent = `White balls + ${d.bonus}` + (named ? ` with ${named}` : "");
+    document.getElementById("heatNote").textContent =
+      `${label}: ${named ? `${fmt(sub.length)} drawing${sub.length === 1 ? "" : "s"} had ${named}. ` : ""}Columns are white balls, rows are the ${d.bonus}. ` +
+      `Each dot is how often that white ball and that ${d.bonus} came up in the same drawing` +
+      `${named ? `, alongside ${named}` : ""}. Bigger and whiter means more often. Tap a dot to lock in that white ball and ${d.bonus}.`;
   }
+
   svg.addEventListener("mousemove", e => {
     const t = e.target.dataset;
-    if (!t.a) { hideTip(); return; }
-    showTip(e, `<b>${t.a} & ${t.b}</b>: ${both(+t.a, +t.b)} times together<br>` +
-      `${t.a} came out first ${before[t.a][t.b]}×, ${t.b} first ${before[t.b][t.a]}×`);
+    if (!t.a && !t.one && !t.w) { hideTip(); return; }
+    showTip(e, tip(t));
   });
   svg.addEventListener("mouseleave", hideTip);
   svg.addEventListener("click", e => {
     const t = e.target.dataset;
-    if (!t.a) return;
-    hideTip();
-    pickPair(+t.a, +t.b);
+    if (t.a) { hideTip(); addLocks([+t.a, +t.b]); }
+    else if (t.one) { hideTip(); addLocks([+t.one]); }
+    else if (t.w) { hideTip(); document.getElementById("lockB").value = t.pb; addLocks([+t.w], true); }
   });
   const heat = document.getElementById("heat");
   heat.innerHTML = "";
   heat.append(svg);
-  drawKey(lo, hi, surface, ink);
 }
 
-function drawKey(lo, hi, surface, ink) {
+function addLocks(ns, always = false) {
+  const sels = [...document.querySelectorAll(".lock")];
+  const have = sels.filter(x => x.value).map(x => +x.value);
+  const add = ns.filter(n => !have.includes(n));
+  const empty = sels.filter(x => !x.value);
+  if (!add.length || add.length > empty.length) { if (always) render(); return; }
+  add.forEach((n, i) => empty[i].value = n);
+  render();
+}
+function setLocks(ns) {
+  document.querySelectorAll(".lock").forEach((x, i) => x.value = ns[i] || "");
+  document.getElementById("lockB").value = "";
+  render();
+  document.getElementById("pair").scrollIntoView({ behavior: "smooth" });
+}
+
+function drawKey(lo, hi, mode) {
   // rows: how often together (most on top); columns: share of times that dot's ball came out first
   const STEPS = 5, cw = 16, ch = 16, gapX = 26, l = 40, t = 22;
   const levels = Array.from({ length: STEPS }, (_, i) => i / (STEPS - 1));
-  const blocks = [["red: smaller first", RED, l], ["blue: bigger first", BLUE, l + STEPS * cw + gapX]];
-  const W = blocks[1][2] + STEPS * cw + 30, H = t + STEPS * ch + 24;
+  const blocks = mode === "pairs"
+    ? [["white ball pairs", "heat", l], ["single balls", "c", l + STEPS * cw + gapX]]
+    : [[`white ball + ${d.bonus}`, bonusHue(), l]];
+  const W = l + 2 * STEPS * cw + gapX + 30, H = t + STEPS * ch + 24;
   const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Color key" });
   const R = ch / 2 - 1.2;
   for (const [name, hue, x0] of blocks) {
     svg.append(svgEl("text", { x: x0, y: 14, "font-size": 10 }, name));
     levels.forEach((tog, i) => levels.forEach((sh, j) => {
       // the key runs evenly across the stretched range, so every step in it is a visible step on the map
-      drawDot(svg, x0 + j * cw + cw / 2, t + i * ch + ch / 2, R, ((1 - tog) + sh) / 2, hue === RED ? "r" : "b");
+      drawDot(svg, x0 + j * cw + cw / 2, t + i * ch + ch / 2, R, ((1 - tog) + sh) / 2, hue);
     }));
     const by = t + STEPS * ch + 12;
-    svg.append(svgEl("text", { x: x0, y: by, "font-size": 10 }, "never"));
-    svg.append(svgEl("text", { x: x0 + STEPS * cw, y: by, "text-anchor": "end", "font-size": 10 }, "always"));
+    svg.append(svgEl("text", { x: x0, y: by, "font-size": 10 }, mode === "pairs" ? "never" : "fewer"));
+    svg.append(svgEl("text", { x: x0 + STEPS * cw, y: by, "text-anchor": "end", "font-size": 10 }, mode === "pairs" ? "always" : "more"));
   }
   svg.append(svgEl("text", { x: l - 4, y: t + ch - 3, "text-anchor": "end", "font-size": 10 }, `${hi}×`));
   svg.append(svgEl("text", { x: l - 4, y: t + STEPS * ch - 3, "text-anchor": "end", "font-size": 10 }, `${lo}×`));
   const key = document.getElementById("key");
   key.innerHTML = "";
   key.append(svg);
+  document.getElementById("legendText").innerHTML = mode === "pairs"
+    ? `Above the diagonal: the smaller number came out first<br>Below the diagonal: the bigger number came out first` +
+      `<br>Hotter (toward yellow and white): drawn together more often, and that ball came out first more often` +
+      `<br>Colder (toward purple and black): the opposite. Black: never drawn together` +
+      `<br>${DIAG_WORD[0].toUpperCase() + DIAG_WORD.slice(1)}, down the diagonal: single balls, brighter = drawn more often`
+    : `${game === "mega_millions" ? "Gold" : "Red"}: a white ball and a ${d.bonus} in the same drawing<br>Bigger and whiter: more often<br>Smaller and darker: less often`;
 }
 
 function listPairs({ together, next }, max) {
@@ -304,22 +450,17 @@ function listPairs({ together, next }, max) {
     : `Every one of the ${fmt(all.length)} pairs has been drawn together at least once in these drawings.`;
 }
 
-function pickPair(a, b) {
-  document.getElementById("a").value = Math.min(a, b);
-  document.getElementById("b").value = Math.max(a, b);
-  render();
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
-
 // ---------- events ----------
-document.getElementById("a").addEventListener("change", render);
-document.getElementById("b").addEventListener("change", render);
+document.getElementById("clear").addEventListener("click", () => setLocks([]));
 document.getElementById("period").addEventListener("change", render);
+document.getElementById("mapMode").addEventListener("change", render);
+document.getElementById("lockB").addEventListener("change", render);
+document.querySelectorAll(".lock").forEach(x => x.addEventListener("change", render));
 document.querySelector("main").addEventListener("click", e => {
   const link = e.target.closest("a[data-a]");
   if (!link) return;
   e.preventDefault();
-  pickPair(+link.dataset.a, +link.dataset.b);
+  setLocks([+link.dataset.a, +link.dataset.b]);
 });
 setup();
 </script>
