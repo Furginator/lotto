@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pair finder – Lotto Lab</title>
-<link rel="stylesheet" href="assets/site.css?v=202612161355">
+<link rel="stylesheet" href="assets/site.css?v=202612161400">
 <style>
   #heat svg { width: 100%; max-width: 760px; height: auto; display: block; }
   #heat rect.cell { cursor: pointer; }
@@ -30,27 +30,33 @@
 
   <div class="card">
     <h2>Every pair at a glance</h2>
+    <div class="controls">
+      <div class="seg" id="viewSeg">
+        <button data-view="together" aria-pressed="true">Together</button>
+        <button data-view="order" aria-pressed="false">Drop order</button>
+      </div>
+    </div>
     <p class="muted small" id="heatNote"></p>
     <div id="heat"></div>
     <div class="legend"><span id="lo"></span>
       <i style="background:var(--seq-0)"></i><i style="background:var(--seq-1)"></i><i style="background:var(--seq-2)"></i>
       <i style="background:var(--seq-3)"></i><i style="background:var(--seq-4)"></i><i style="background:var(--seq-5)"></i>
-      <span id="hi"></span> times together</div>
+      <span id="hi"></span> <span id="unit">times together</span></div>
   </div>
 
   <div class="grid" style="margin-top:18px">
     <div class="card"><h2>Most often together</h2><div class="chips" id="top"></div></div>
     <div class="card"><h2>Most often back to back</h2>
-      <p class="muted small">Pairs that came out of the machine one right after the other, either way round.</p>
+      <p class="muted small">Pairs that came out of the machine one right after the other, in that order.</p>
       <div class="chips" id="adj"></div></div>
   </div>
   <div class="card"><h2>Never together</h2><div class="small chips" id="never"></div></div>
 </main>
-<script src="assets/common.js?v=202612161355"></script>
+<script src="assets/common.js?v=202612161400"></script>
 <script>
 "use strict";
 let game = frame("pairs.html", g => { game = g; setup(); });
-let d;
+let d, view = "together";
 
 // ---------- setup ----------
 async function setup() {
@@ -63,6 +69,7 @@ async function setup() {
   const opts = Array.from({ length: d.maxWhite }, (_, i) => `<option>${i + 1}</option>`).join("");
   document.getElementById("a").innerHTML = opts;
   document.getElementById("b").innerHTML = opts;
+  view = q.get("view") === "order" ? "order" : "together";
   let a = Number(q.get("a")) || 0, b = Number(q.get("b")) || 0;
   if (!a || !b || a === b) [a, b] = topPairOfCurrentRules(max);
   document.getElementById("a").value = Math.min(a, b);
@@ -84,22 +91,24 @@ function periodDraws() {
   return { draws: d.draws.filter(dr => inRule(dr, r)), max: r.white_max, label: periodName(r) };
 }
 
-// together[a][b]: drawings with both; adjacent[a][b]: drawings where they came out one after the other
+// together[a][b] (a < b): drawings with both
+// before[x][y]: drawings where x came out before y; next[x][y]: y came out right after x
 function countPairs(draws, max) {
   const grid = () => Array.from({ length: max + 1 }, () => new Array(max + 1).fill(0));
-  const together = grid(), adjacent = grid();
+  const together = grid(), before = grid(), next = grid();
   for (const dr of draws) {
     const w = dr.whites;
     for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) {
       const [x, y] = w[i] < w[j] ? [w[i], w[j]] : [w[j], w[i]];
       if (y <= max) together[x][y]++;
     }
-    if (dr.drop) for (let i = 0; i < 4; i++) {
-      const [x, y] = dr.drop[i] < dr.drop[i + 1] ? [dr.drop[i], dr.drop[i + 1]] : [dr.drop[i + 1], dr.drop[i]];
-      if (y <= max) adjacent[x][y]++;
-    }
+    if (!dr.drop) continue;
+    const o = dr.drop;
+    if (Math.max(...o) > max) continue;
+    for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) before[o[i]][o[j]]++;
+    for (let i = 0; i < 4; i++) next[o[i]][o[i + 1]]++;
   }
-  return { together, adjacent };
+  return { together, before, next };
 }
 
 // ---------- the chosen pair ----------
@@ -109,6 +118,7 @@ function render() {
   const url = new URL(location.href);
   url.searchParams.set("a", a);
   url.searchParams.set("b", b);
+  if (view === "order") url.searchParams.set("view", "order"); else url.searchParams.delete("view");
   history.replaceState(null, "", url);
 
   const { draws, max, label } = periodDraws();
@@ -122,6 +132,9 @@ function render() {
     const both = eligible.filter(dr => dr.whites.includes(a) && dr.whites.includes(b));
     const withDrop = eligible.filter(dr => dr.drop);
     const backToBack = both.filter(dr => dr.drop && Math.abs(dr.drop.indexOf(a) - dr.drop.indexOf(b)) === 1);
+    const ordered = both.filter(dr => dr.drop);
+    const aFirst = ordered.filter(dr => dr.drop.indexOf(a) < dr.drop.indexOf(b)).length;
+    const aThenB = backToBack.filter(dr => dr.drop.indexOf(b) - dr.drop.indexOf(a) === 1).length;
     let longest = 0, gap = 0;
     for (const dr of eligible) { if (both.includes(dr)) gap = 0; else longest = Math.max(longest, ++gap); }
     const last = both.at(-1);
@@ -143,7 +156,8 @@ function render() {
         <div class="tiles">
           <div class="tile"><div class="v">${fmt(both.length)}</div><div class="k">times drawn together</div></div>
           <div class="tile"><div class="v">${expected.toFixed(1)}</div><div class="k">expected for a pair over these drawings</div></div>
-          <div class="tile"><div class="v">${fmt(backToBack.length)}</div><div class="k">back to back in drop order (of ${fmt(withDrop.length)} drawings with drop order)</div></div>
+          <div class="tile"><div class="v">${fmt(aFirst)} : ${fmt(ordered.length - aFirst)}</div><div class="k">${a} came out first : ${b} came out first (${fmt(ordered.length)} with drop order)</div></div>
+          <div class="tile"><div class="v">${fmt(backToBack.length)}</div><div class="k">back to back: ${a} then ${b} ${fmt(aThenB)}×, ${b} then ${a} ${fmt(backToBack.length - aThenB)}× (of ${fmt(withDrop.length)} drawings with drop order)</div></div>
           <div class="tile"><div class="v">${last ? fmt(since) : "–"}</div><div class="k">${last ? `drawings since they last met (${fmtDate(last.date)})` : "never together here"}</div></div>
           <div class="tile"><div class="v">${fmt(longest)}</div><div class="k">longest wait between meetings, in drawings</div></div>
         </div>
@@ -164,62 +178,87 @@ let lastKey = null, lastCounts = null;
 function drawHeat(draws, max, label, selA, selB) {
   const key = `${game}|${document.getElementById("period").value}`;
   if (key !== lastKey) { lastCounts = countPairs(draws, max); lastKey = key; listPairs(lastCounts, max); }
-  const { together } = lastCounts;
+  const { together, before } = lastCounts;
+  const order = view === "order";
+  document.querySelectorAll("#viewSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === view));
 
-  let lo = Infinity, hi = 0;
-  for (let a = 1; a <= max; a++) for (let b = a + 1; b <= max; b++) { lo = Math.min(lo, together[a][b]); hi = Math.max(hi, together[a][b]); }
+  // the squares to draw: [row, column, count]
+  // together: one square per pair, above the diagonal
+  // drop order: row ball came out before column ball, so both halves are filled
+  const cells = [];
+  for (let r = 1; r <= max; r++) for (let c = 1; c <= max; c++) {
+    if (r === c || (!order && c < r)) continue;
+    cells.push([r, c, order ? before[r][c] : together[r][c]]);
+  }
+  const counts = cells.map(x => x[2]);
+  const lo = Math.min(...counts), hi = Math.max(...counts);
   document.getElementById("lo").textContent = lo;
   document.getElementById("hi").textContent = hi;
-  document.getElementById("heatNote").textContent =
-    `${label}: each square is one pair, colored by how often it was drawn together (scale below). Tap a square to look at that pair.`;
+  document.getElementById("unit").textContent = order ? "times first" : "times together";
+  document.getElementById("heatNote").textContent = order
+    ? `${label}, drawings with drop order: the square in row 3, column 16 counts how often 3 came out before 16. ` +
+      `Its mirror across the diagonal counts 16 before 3. Tap a square to look at that pair.`
+    : `${label}: each square is one pair, colored by how often it was drawn together (scale below). Tap a square to look at that pair.`;
   const steps = ["--seq-0", "--seq-1", "--seq-2", "--seq-3", "--seq-4", "--seq-5"];
   const colorOf = c => `var(${steps[Math.min(5, Math.floor(6 * (c - lo) / (hi - lo + 1e-9)))]})`;
 
   const cell = 10, gap = 1, m = { l: 26, t: 22 };
   const step = cell + gap, W = m.l + max * step + 4, H = m.t + max * step + 4;
-  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Heatmap of how often each pair of balls was drawn together, ${label}` });
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img",
+    "aria-label": order ? `Heatmap of how often each ball came out before each other ball, ${label}`
+                        : `Heatmap of how often each pair of balls was drawn together, ${label}` });
   for (let n = 1; n <= max; n++) if (n === 1 || n % 5 === 0) {
     svg.append(svgEl("text", { x: m.l + (n - 1) * step + cell / 2, y: m.t - 6, "text-anchor": "middle", "font-size": 9 }, n));
     svg.append(svgEl("text", { x: m.l - 4, y: m.t + (n - 1) * step + cell - 1, "text-anchor": "end", "font-size": 9 }, n));
   }
-  for (let a = 1; a <= max; a++) for (let b = a + 1; b <= max; b++) {
-    const sel = a === selA && b === selB;
-    svg.append(svgEl("rect", { class: "cell", x: m.l + (b - 1) * step, y: m.t + (a - 1) * step, width: cell, height: cell, rx: 1.5,
-      fill: colorOf(together[a][b]), "data-a": a, "data-b": b,
+  for (const [r, c, n] of cells) {
+    const sel = (r === selA && c === selB) || (order && r === selB && c === selA);
+    svg.append(svgEl("rect", { class: "cell", x: m.l + (c - 1) * step, y: m.t + (r - 1) * step, width: cell, height: cell, rx: 1.5,
+      fill: colorOf(n), "data-a": r, "data-b": c,
       ...(sel ? { stroke: "var(--ink)", "stroke-width": 2 } : {}) }));
   }
   svg.addEventListener("mousemove", e => {
     const t = e.target.dataset;
     if (!t.a) { hideTip(); return; }
-    showTip(e, `<b>${t.a} & ${t.b}</b><br>${together[t.a][t.b]} times together`);
+    showTip(e, order
+      ? `<b>${t.a} before ${t.b}</b>: ${before[t.a][t.b]} times<br>${t.b} before ${t.a}: ${before[t.b][t.a]} times`
+      : `<b>${t.a} & ${t.b}</b><br>${together[t.a][t.b]} times together`);
   });
   svg.addEventListener("mouseleave", hideTip);
   svg.addEventListener("click", e => {
     const t = e.target.dataset;
     if (!t.a) return;
     hideTip();
-    document.getElementById("a").value = t.a;
-    document.getElementById("b").value = t.b;
-    render();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    pickPair(+t.a, +t.b);
   });
   const heat = document.getElementById("heat");
   heat.innerHTML = "";
   heat.append(svg);
 }
 
-function listPairs({ together, adjacent }, max) {
-  const all = [];
-  for (let a = 1; a <= max; a++) for (let b = a + 1; b <= max; b++) all.push([a, b, together[a][b], adjacent[a][b]]);
-  const chip = ([a, b], c) => `<a href="#" data-a="${a}" data-b="${b}"><span class="balls"><span class="ball small">${a}</span><span class="ball small">${b}</span></span>
+function listPairs({ together, next }, max) {
+  const all = [], directed = [];
+  for (let a = 1; a <= max; a++) for (let b = 1; b <= max; b++) {
+    if (a < b) all.push([a, b, together[a][b]]);
+    if (a !== b && next[a][b]) directed.push([a, b, next[a][b]]);
+  }
+  const chip = ([a, b], c, arrow) => `<a href="#" data-a="${a}" data-b="${b}"><span class="balls"><span class="ball small">${a}</span>${
+    arrow ? `<span class="muted">→</span>` : ""}<span class="ball small">${b}</span></span>
     ${c == null ? "" : `<span class="muted small">${c}×</span>`}</a>`;
   document.getElementById("top").innerHTML = [...all].sort((x, y) => y[2] - x[2] || x[0] - y[0] || x[1] - y[1]).slice(0, 12).map(p => chip(p, p[2])).join("");
-  const adj = [...all].sort((x, y) => y[3] - x[3] || x[0] - y[0] || x[1] - y[1]).filter(p => p[3] > 0).slice(0, 12);
-  document.getElementById("adj").innerHTML = adj.length ? adj.map(p => chip(p, p[3])).join("") : `<span class="muted small">No drop order on record for these drawings.</span>`;
+  const adj = directed.sort((x, y) => y[2] - x[2] || x[0] - y[0] || x[1] - y[1]).slice(0, 12);
+  document.getElementById("adj").innerHTML = adj.length ? adj.map(p => chip(p, p[2], true)).join("") : `<span class="muted small">No drop order on record for these drawings.</span>`;
   const never = all.filter(p => p[2] === 0);
   document.getElementById("never").innerHTML = never.length
     ? `${fmt(never.length)} of ${fmt(all.length)} pairs have never been drawn together in these drawings: ${never.slice(0, 24).map(p => chip(p, null)).join(" ")}${never.length > 24 ? " …" : ""}`
     : `Every one of the ${fmt(all.length)} pairs has been drawn together at least once in these drawings.`;
+}
+
+function pickPair(a, b) {
+  document.getElementById("a").value = Math.min(a, b);
+  document.getElementById("b").value = Math.max(a, b);
+  render();
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 // ---------- events ----------
@@ -230,10 +269,13 @@ document.querySelector("main").addEventListener("click", e => {
   const link = e.target.closest("a[data-a]");
   if (!link) return;
   e.preventDefault();
-  document.getElementById("a").value = link.dataset.a;
-  document.getElementById("b").value = link.dataset.b;
+  pickPair(+link.dataset.a, +link.dataset.b);
+});
+document.getElementById("viewSeg").addEventListener("click", e => {
+  const v = e.target.dataset.view;
+  if (!v || v === view) return;
+  view = v;
   render();
-  window.scrollTo({ top: 0, behavior: "smooth" });
 });
 setup();
 </script>
