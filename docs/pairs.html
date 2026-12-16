@@ -4,13 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Combo finder – Lotto Lab</title>
-<link rel="stylesheet" href="assets/site.css?v=202612161808">
+<link rel="stylesheet" href="assets/site.css?v=202612161826">
 <style>
   #heat svg { width: 100%; max-width: 760px; height: auto; display: block; }
   #heat svg, #key svg { background: #000; border-radius: 10px; }   /* black in both themes */
   #heat svg text, #key svg text { fill: #b5b5b5; }
   #heat .cell { cursor: pointer; }
   .lock { margin-right: 4px; }
+  /* lock slots stay narrow: the closed slot shows just the ball, the open list shows the counts */
+  .lock, #lockB { width: 4.4em; }
+  @media (max-width: 520px) { .lock, #lockB { width: 3.7em; padding-left: 6px; padding-right: 2px; } .lock { margin-right: 2px; } }
   .legend { display: flex; gap: 14px; align-items: center; font-size: 13px; color: var(--ink2); margin-top: 10px; flex-wrap: wrap; }
   .legend svg { width: 300px; max-width: 100%; height: auto; }
   .chips { display: flex; flex-wrap: wrap; gap: 10px 18px; }
@@ -53,7 +56,7 @@
 
 
 </main>
-<script src="assets/common.js?v=202612161808"></script>
+<script src="assets/common.js?v=202612161826"></script>
 <script>
 "use strict";
 let game = frame("pairs.html", g => { game = g; setup(); });
@@ -117,7 +120,7 @@ function grayLockOptions(draws, { lockB }) {
   // each choice also shows, in parentheses, how many of these drawings it would leave
   const sels = [...document.querySelectorAll(".lock")];
   const has = (dr, locks, b) => locks.every(n => dr.whites.includes(n)) && (!b || dr.bonus === b);
-  const label = (opt, c) => { opt.textContent = c ? `${opt.value} (${fmt(c)})` : opt.value; };
+  const label = (opt, c) => { opt.textContent = c && !opt.selected ? `${opt.value} (${fmt(c)})` : opt.value; };   // the chosen one shows just its number
   sels.forEach(sel => {
     const others = sels.filter(x => x !== sel && x.value).map(x => +x.value);
     const seen = new Map();
@@ -393,7 +396,7 @@ function drawHeat(draws, max, bmax, label) {
     const [x0, y0] = at(1, 1), [x1, y1] = at(max, max);
     sights(svg, locks.map(n => at(n, 1)[1]), locks.map(n => at(1, n)[0]), { x0, y0, x1, y1 }, R);   // rings at every crossing
     tip = t => t.one
-      ? `<b>${named ? named + " + " : ""}${t.one}</b>: ${single[t.one]} of ${fmt(sub.length)} drawings<br>tap to lock it in`
+      ? `<b>${named ? named + " + " : ""}${t.one}</b>: ${single[t.one]} of ${fmt(sub.length)} drawings`
       : `<b>${named ? named + " + " : ""}${t.a} & ${t.b}</b>: ${both(+t.a, +t.b)} times together<br>` +
         `${t.a} came out first ${before[t.a][t.b]}×, ${t.b} first ${before[t.b][t.a]}×`;
     drawKey(lo, hi, "pairs");
@@ -428,7 +431,7 @@ function drawHeat(draws, max, bmax, label) {
     const [x0, y0] = at(1, 1), [x1, y1] = at(bmax, max);
     // with a bonus ball locked too, a ring sits where its row meets each locked column
     sights(svg, pickedB && pickedB <= bmax ? [at(pickedB, 1)[1]] : [], locks.map(n => at(1, n)[0]), { x0, y0, x1, y1 }, R);
-    tip = t => `<b>${named ? named + " + " : ""}${t.w} + ${d.bonus} ${t.pb}</b>: ${count[t.pb][t.w]} drawings<br>tap to lock both in`;
+    tip = t => `<b>${named ? named + " + " : ""}${t.w} + ${d.bonus} ${t.pb}</b>: ${count[t.pb][t.w]} drawings`;
     drawKey(lo, hi, "bonus");
     document.getElementById("heatTitle").textContent = `White balls + ${d.bonus}` + (named ? ` with ${named}` : "");
     document.getElementById("heatNote").textContent =
@@ -443,8 +446,21 @@ function drawHeat(draws, max, bmax, label) {
     showTip(e, tip(t));
   });
   svg.addEventListener("mouseleave", hideTip);
+  // on a touch screen there's no hover: the first tap on a dot shows its details, a second tap on it locks it in
+  let armed = null;
   svg.addEventListener("click", e => {
     const t = e.target.dataset;
+    const touch = e.pointerType === "touch" || matchMedia("(hover: none)").matches;
+    if (touch) {
+      const key = t.a ? `${t.a},${t.b}` : t.one || (t.w ? `${t.w},${t.pb}` : null);
+      if (!key) { hideTip(); armed = null; return; }
+      if (armed !== key || t.zero) {
+        armed = key;
+        showTip(e, tip(t) + (t.zero ? "" : "<br><b>Tap again to lock it in</b>"));
+        return;
+      }
+      armed = null;
+    }
     if (t.zero) return;                                        // nothing there to lock into
     if (t.a) { hideTip(); addLocks([+t.a, +t.b]); }
     else if (t.one) { hideTip(); addLocks([+t.one]); }
