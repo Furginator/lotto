@@ -8,6 +8,7 @@ const GAMES = {
 const PAGES = [
   ["index.html", "Home"],
   ["check.html", "Check my numbers"],
+  ["dates.html", "My dates"],
   ["number.html", "Number profile"],
   ["drawing.html", "Replay"],
   ["verify.html", "Help verify"],

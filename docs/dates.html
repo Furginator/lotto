@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My dates – Lotto Lab</title>
+<link rel="stylesheet" href="assets/site.css?v=202612161332">
+<style>
+  input[type=date] { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--ink); }
+  .daterow { display: flex; gap: 8px; align-items: center; }
+  .daterow button { padding: 4px 10px; }
+  .from { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 8px 0;
+    border-bottom: 1px solid var(--border); }
+  .from:last-child { border-bottom: 0; }
+  .from .when { min-width: 120px; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>My dates</h1>
+  <p class="sub">Birthdays, anniversaries, lucky days: turn them into numbers and see how those numbers have done
+    in every drawing. Your dates stay in your browser.</p>
+
+  <div class="card">
+    <div id="dates"></div>
+    <div class="controls">
+      <button class="plain" id="add">+ Add a date</button>
+      <button class="primary" id="go">Show my numbers</button>
+    </div>
+    <div class="error" id="err"></div>
+  </div>
+
+  <div id="out"></div>
+</main>
+<script src="assets/common.js?v=202612161332"></script>
+<script>
+"use strict";
+let game = frame("dates.html", g => { game = g; show(); });
+let d;
+const MAX_DATES = 6;
+
+// ---------- the date inputs ----------
+function savedDates() {
+  const fromUrl = new URLSearchParams(location.search).get("d");
+  const raw = fromUrl ?? localStorage.getItem("myDates") ?? "";
+  return raw.split(",").filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s));
+}
+
+function drawInputs(dates) {
+  const list = dates.length ? dates : [""];
+  document.getElementById("dates").innerHTML = list.map((v, i) => `
+    <div class="daterow controls" style="margin:8px 0">
+      <input type="date" value="${v}" aria-label="date ${i + 1}" min="1900-01-01" max="2099-12-31">
+      ${list.length > 1 ? `<button class="plain" data-remove="${i}" aria-label="remove date ${i + 1}">✕</button>` : ""}
+    </div>`).join("");
+  document.getElementById("add").disabled = list.length >= MAX_DATES;
+}
+
+function readDates() {
+  return [...document.querySelectorAll("#dates input")].map(el => el.value).filter(Boolean);
+}
+
+// ---------- turning a date into numbers ----------
+function dateNumbers(iso, rule) {
+  // month, day and two-digit year, each kept only if it fits the current game's white balls
+  const [y, m, day] = iso.split("-").map(Number);
+  const parts = [["month", m], ["day", day], ["year", y % 100]];
+  return parts.filter(([, n]) => n >= 1 && n <= rule.white_max);
+}
+
+function makeTicket(dates, mine, rule) {
+  if (mine.length < 5) return null;
+  const whites = mine.slice(0, 5).sort((a, b) => a - b);
+  const [, m, day] = dates[0].split("-").map(Number);
+  const bonus = day <= rule.bonus_max ? day : m;   // first date's day, or its month if the day is too big
+  return [...whites, bonus];
+}
+
+// ---------- results ----------
+async function show() {
+  d = await loadGame(game);
+  const dates = readDates();
+  const err = document.getElementById("err"), out = document.getElementById("out");
+  if (!dates.length) { out.innerHTML = ""; return; }
+  err.textContent = "";
+  localStorage.setItem("myDates", dates.join(","));
+  const url = new URL(location.href);
+  url.searchParams.set("d", dates.join(","));
+  history.replaceState(null, "", url);
+
+  const rule = d.current;
+  const mine = [];   // unique numbers, in the order the dates give them
+  const fromRows = dates.map(iso => {
+    const nums = dateNumbers(iso, rule);
+    nums.forEach(([, n]) => { if (!mine.includes(n)) mine.push(n); });
+    const chips = nums.map(([what, n]) =>
+      `<span class="balls"><span class="ball small">${n}</span></span> <span class="muted small">${what}</span>`).join(" ");
+    return `<div class="from"><span class="when">${fmtDate(iso)}</span>${chips ||
+      `<span class="muted small">no numbers in range</span>`}</div>`;
+  }).join("");
+  const set = new Set(mine);
+
+  // every drawing: how many of my numbers it had
+  const scored = d.draws.map(dr => ({ dr, n: dr.whites.filter(x => set.has(x)).length }));
+  const withAny = scored.filter(s => s.n > 0).length;
+  const best = [...scored].sort((a, b) => b.n - a.n || (a.dr.date < b.dr.date ? 1 : -1));
+  const top = best.filter(s => s.n >= Math.min(3, best[0].n) && s.n > 0).slice(0, 20);
+  const allLow = d.draws.filter(dr => inRule(dr, rule) && dr.whites.every(x => x <= 31)).length;
+  const nowCount = d.draws.filter(dr => inRule(dr, rule)).length;
+
+  // each number's record
+  const numRows = [...mine].sort((a, b) => a - b).map(n => {
+    const could = d.draws.filter(dr => n <= ruleFor(d, dr.date).white_max);
+    const hits = could.filter(dr => dr.whites.includes(n));
+    const first = d.draws.filter(dr => dr.drop && dr.drop[0] === n).length;
+    const last = hits.at(-1);
+    return `<tr><td><a href="number.html?game=${game}&n=${n}">${n}</a></td><td>${fmt(hits.length)}</td>
+      <td>${(100 * hits.length / could.length).toFixed(1)}%</td><td>${fmt(first)}</td>
+      <td>${last ? fmtDate(last.date) : "never"}</td></tr>`;
+  }).join("");
+
+  // drawings held on each date's month and day, any year
+  const onDates = dates.map(iso => {
+    const md = iso.slice(5), own = new Set(dateNumbers(iso, rule).map(([, n]) => n));
+    const same = d.draws.filter(dr => dr.date.slice(5) === md).reverse();
+    const rows = same.map(dr => {
+      const k = dr.whites.filter(x => own.has(x)).length;
+      return `<tr><td>${fmtDate(dr.date)}${dr.date === iso ? " ★" : ""}</td>
+        <td style="text-align:left"><a href="drawing.html?game=${game}&date=${dr.date}">${ballsHtml(dr, { hits: own, small: true })}</a></td>
+        <td>${k ? `${k} of yours` : ""}</td></tr>`;
+    }).join("");
+    return `<h3 style="margin:18px 0 4px">${fmtDate(iso).replace(/, \d{4}$/, "")}</h3>
+      ${rows ? `<div class="scroll"><table class="stack"><tbody>${rows}</tbody></table></div>`
+             : `<p class="muted small">No ${d.label} drawing has fallen on this day yet.</p>`}`;
+  }).join("");
+
+  const ticket = makeTicket(dates, mine, rule);
+  const ticketHtml = ticket
+    ? `${ballsHtml({ whites: ticket.slice(0, 5), bonus: ticket[5] }, {})}
+       <div class="controls"><a class="plain" style="padding:7px 14px;border:1px solid var(--border);border-radius:8px;text-decoration:none"
+         href="check.html?game=${game}&t=${ticket.join("-")}">Check this ticket against every drawing →</a></div>`
+    : `<p class="muted small">Your dates give ${mine.length} number${mine.length === 1 ? "" : "s"} so far. Add another date to make a full ticket of 5.</p>`;
+
+  out.innerHTML = `
+    <div class="card">
+      <h2>Numbers from your dates</h2>
+      <p class="muted small">Each date gives its month, its day and the last two digits of its year, when they fit
+        ${d.label}'s white balls (1–${rule.white_max}).</p>
+      ${fromRows}
+    </div>
+    <div class="tiles" style="margin-top:18px">
+      <div class="tile"><div class="v">${mine.length}</div><div class="k">numbers from your dates</div></div>
+      <div class="tile"><div class="v">${(100 * withAny / d.draws.length).toFixed(0)}%</div>
+        <div class="k">of all ${fmt(d.draws.length)} drawings had at least one</div></div>
+      <div class="tile"><div class="v">${best[0].n}</div>
+        <div class="k">most in one drawing (${fmtDate(best[0].dr.date)})</div></div>
+      <div class="tile"><div class="v">${(100 * allLow / nowCount).toFixed(1)}%</div>
+        <div class="k">of drawings since ${rule.start.slice(0, 4)} had all 5 white balls at 31 or under</div></div>
+    </div>
+    <div class="card">
+      <h2>A ticket from your dates</h2>
+      <p class="muted small">The first five numbers your dates give, with the first date's day as the ${d.bonus}
+        (or its month, if the day is too big).</p>
+      ${ticketHtml}
+    </div>
+    <div class="card">
+      <h2>Best drawings for your numbers</h2>
+      <p class="muted small">The drawings that had the most of your numbers. Yours are highlighted.</p>
+      ${top.length ? `<div class="scroll"><table class="stack"><tbody>${top.map(s => `
+        <tr><td>${fmtDate(s.dr.date)}</td>
+          <td style="text-align:left"><a href="drawing.html?game=${game}&date=${s.dr.date}">${ballsHtml(s.dr, { hits: set, small: true, sorted: true })}</a></td>
+          <td>${s.n} of yours</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">None yet.</p>`}
+    </div>
+    <div class="card">
+      <h2>Your numbers' record</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Number</th><th>Times drawn</th><th>Of drawings it was in</th><th>First ball out</th><th>Last drawn</th></tr></thead>
+        <tbody>${numRows}</tbody></table></div>
+      <p class="muted small">"Of drawings it was in" counts only drawings whose rules included that number.
+        "First ball out" counts drawings where the drop order is on record.</p>
+    </div>
+    <div class="card">
+      <h2>Drawings on your dates</h2>
+      <p class="muted small">Every ${d.label} drawing held on the same month and day, newest first, in drop order.
+        ★ marks the exact date. Numbers from that date are highlighted.</p>
+      ${onDates}
+    </div>`;
+}
+
+// ---------- events ----------
+document.getElementById("dates").addEventListener("click", e => {
+  const i = e.target.dataset.remove;
+  if (i === undefined) return;
+  const dates = [...document.querySelectorAll("#dates input")].map(el => el.value);
+  dates.splice(+i, 1);
+  drawInputs(dates);
+});
+document.getElementById("add").addEventListener("click", () => {
+  const dates = [...document.querySelectorAll("#dates input")].map(el => el.value);
+  if (dates.length < MAX_DATES) drawInputs([...dates, ""]);
+});
+document.getElementById("go").addEventListener("click", () => {
+  if (!readDates().length) { document.getElementById("err").textContent = "Pick at least one date."; return; }
+  show();
+});
+document.addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("go").click(); });
+
+drawInputs(savedDates());
+if (savedDates().length) show();
+</script>
+</body>
+</html>
