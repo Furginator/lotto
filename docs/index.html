@@ -7,7 +7,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Lotto Lab">
 <meta property="og:title" content="Lotto Lab">
-<meta property="og:description" content="Every Powerball and Mega Millions drawing, the order the balls came out of the machine, and tools to check your numbers.">
+<meta property="og:description" content="Every Powerball, Mega Millions and Florida Fantasy 5 drawing, the order the balls came out of the machine, and tools to check your numbers.">
 <meta property="og:url" content="https://furginator.github.io/lotto/">
 <meta property="og:image" content="https://furginator.github.io/lotto/assets/preview.png">
 <meta property="og:image:width" content="1200">
@@ -16,16 +16,16 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<meta name="description" content="Every Powerball and Mega Millions drawing, the order the balls came out of the machine, and tools to check your numbers.">
-<link rel="stylesheet" href="assets/site.css?v=202612162345">
+<meta name="description" content="Every Powerball, Mega Millions and Florida Fantasy 5 drawing, the order the balls came out of the machine, and tools to check your numbers.">
+<link rel="stylesheet" href="assets/site.css?v=202612170247">
 </head>
 <body>
 <main>
   <h1>Lotto Lab</h1>
-  <p class="sub">Every Powerball and Mega Millions drawing, the order the balls actually came out of
+  <p class="sub">Every Powerball, Mega Millions and Florida Fantasy 5 drawing, the order the balls actually came out of
     the machine, and tools to explore them.</p>
   <p class="muted small" style="margin:-8px 0 18px">Lotto Lab is an independent project, not affiliated with, endorsed by,
-    or connected to any lottery. Powerball and Mega Millions are named only to describe the games. Numbers are compiled
+    or connected to any lottery. Powerball, Mega Millions and Fantasy 5 are named only to describe the games. Numbers are compiled
     from public state lottery results; always confirm results with your official state lottery before claiming a prize.</p>
 
   <div class="grid" id="latest"></div>
@@ -57,7 +57,7 @@
       <a data-link="about.html">More about the data →</a></p>
   </div>
 </main>
-<script src="assets/common.js?v=202612162345"></script>
+<script src="assets/common.js?v=202612170247"></script>
 <script>
 "use strict";
 const game = frame("index.html", null);
@@ -72,10 +72,10 @@ document.querySelectorAll("[data-link]").forEach(a => a.href = a.dataset.link + 
     const withDrop = d.draws.filter(x => x.drop).length;
     const card = document.createElement("a");
     card.className = "card";
-    card.href = `pairs.html?game=${key}&lock=${[...last.whites].sort((a, b) => a - b).join(",")}&lockb=${last.bonus}`;
+    card.href = comboHref(key, last);
     card.innerHTML = `
       <div class="muted small">${d.label} · latest drawing</div>
-      <h2 style="margin:4px 0 10px">${fmtDate(last.date)} ${orderTag(last)}</h2>
+      <h2 style="margin:4px 0 10px">${drawWhen(last)} ${orderTag(last)}</h2>
       ${ballsHtml(last, { game: key })}
       <p class="muted small" style="margin:12px 0 0">
         ${jp && jp.jackpot ? `Advertised jackpot ${fmtMoney(jp.jackpot)} · ` : ""}

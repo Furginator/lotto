@@ -39,8 +39,11 @@ COLUMNS = {   # form question -> column name in lotto.db
     "draw order": "drop_order",
     "reporter id": "reporter",
 }
-GAME_NAMES = {"powerball": "powerball", "mega_millions": "mega_millions", "mega millions": "mega_millions"}
-CLEAN_COLUMNS = ["submitted", "game", "draw_date", "reporter", "n1", "n2", "n3", "n4", "n5", "problem"]
+GAME_NAMES = {   # the form's game answer -> (game, drawing)
+    "powerball": ("powerball", "main"), "mega_millions": ("mega_millions", "main"), "mega millions": ("mega_millions", "main"),
+    "fantasy5 midday": ("fantasy5", "midday"), "fantasy5 evening": ("fantasy5", "evening"),
+}
+CLEAN_COLUMNS = ["submitted", "game", "drawing", "draw_date", "reporter", "n1", "n2", "n3", "n4", "n5", "problem"]
 
 
 # functions
@@ -61,7 +64,7 @@ def clean_report(row: pd.Series) -> dict:
     out = dict.fromkeys(CLEAN_COLUMNS)
     when = pd.to_datetime(row["submitted"], errors="coerce", format="mixed")
     out["submitted"] = None if pd.isna(when) else when.strftime("%Y-%m-%d %H:%M:%S")
-    out["game"] = GAME_NAMES.get(str(row["game"]).strip().lower())
+    out["game"], out["drawing"] = GAME_NAMES.get(" ".join(str(row["game"]).lower().split()), (None, None))
     date = pd.to_datetime(row["draw_date"], errors="coerce", format="mixed")
     out["draw_date"] = None if pd.isna(date) else date.strftime("%Y-%m-%d")
     out["reporter"] = str(row["reporter"]).strip() or None
@@ -104,6 +107,10 @@ if __name__ == "__main__":
     clean.to_sql("cln_viewer_reports", conn, if_exists="replace", index=False)
     print(f"{len(staged)} reports downloaded")
 
+    # viewer_reports.sql reads ff_draws: if tonight's Florida download failed, stand in an empty one
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'ff_draws'").fetchone():
+        conn.execute("""CREATE VIEW ff_draws AS SELECT NULL AS draw_date, NULL AS drawing, NULL AS s1, NULL AS s2,
+                        NULL AS s3, NULL AS s4, NULL AS s5 WHERE 0""")
     run_sql_file(conn, SQL_DIR / "viewer_reports.sql")
     for issue, n in conn.execute(
         "SELECT COALESCE(issue, 'counted'), COUNT(*) FROM viewer_reports GROUP BY 1 ORDER BY 2 DESC"

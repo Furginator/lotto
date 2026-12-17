@@ -32,6 +32,13 @@ GAMES = {
         "mo_table": "stg_mo_mm", "mo_date": "%d-%b-%y",
         "clean": "cln_mm", "main_only": "",
     },
+    "fantasy5": {   # Florida: no bonus ball, no jackpot history, midday and evening drawings since 2023-03-20
+        "label": "Fantasy 5", "bonus": None,
+        "draws": "ff_draws", "rules": "ff_rules", "bonus_max": "bonus_max",
+        "mo_table": None, "mo_date": None,
+        "clean": "cln_ff", "main_only": "",
+        "drawings": ("midday", "evening"),   # which drawings to export (other games: just 'main')
+    },
 }
 # Verification rules: the owner's video check plus REPORTS_NEEDED matching viewer reports.
 REPORTS_NEEDED = 5     # viewer reports that must agree (the owner's check doesn't count toward these)
@@ -39,67 +46,71 @@ STRAY_ALLOWED = 1      # disagreeing viewer reports tolerated before a drawing i
 
 
 # functions
-def load_draws(conn: sqlite3.Connection, table: str) -> list[list]:
+def load_draws(conn: sqlite3.Connection, table: str, drawings: tuple[str, ...]) -> list[list]:
     """
-    One compact row per main drawing:
-    [date, s1, s2, s3, s4, s5, bonus, d1, d2, d3, d4, d5, order_from]
-    d1-d5 and order_from are null when the drop order isn't known.
-    The main block then adds: tx order, mo order, owner's check, report count, status, video id.
+    One compact row per drawing, oldest first (midday before evening on the same day):
+    [date, s1, s2, s3, s4, s5, bonus, d1, d2, d3, d4, d5, order_from, drawing]
+    d1-d5 and order_from are null when the drop order isn't known; bonus is null in Fantasy 5.
+    The main block then adds: tx order, mo order, owner's check, report count, status, video id,
+    and drops the drawing name again for games that only have 'main' (keeps their files unchanged).
     """
+    marks = ",".join("?" * len(drawings))
     rows = conn.execute(f"""
-        SELECT draw_date, s1, s2, s3, s4, s5, pb, d1, d2, d3, d4, d5, order_from
+        SELECT draw_date, s1, s2, s3, s4, s5, pb, d1, d2, d3, d4, d5, order_from, drawing
         FROM {table}
-        WHERE drawing = 'main'
-        ORDER BY draw_date
-    """).fetchall()
-    return [[r[0]] + [int(v) if v is not None else None for v in r[1:12]] + [r[12]] for r in rows]
+        WHERE drawing IN ({marks})
+        ORDER BY draw_date, CASE drawing WHEN 'midday' THEN 0 ELSE 1 END
+    """, drawings).fetchall()
+    return [[r[0]] + [int(v) if v is not None else None for v in r[1:12]] + [r[12], r[13]] for r in rows]
 
 
-def load_source_orders(conn: sqlite3.Connection, table: str, main_only: str) -> dict[str, dict]:
-    """Drop order as each source recorded it: {date: {'tx': [..], 'mo': [..]}}."""
+def load_source_orders(conn: sqlite3.Connection, table: str, main_only: str) -> dict[tuple, dict]:
+    """Drop order as each source recorded it: {(date, drawing): {'tx': [..], 'mo': [..]}}."""
+    has_drawing = any(c[1] == "drawing" for c in conn.execute(f"PRAGMA table_info({table})"))
+    drawing = "drawing" if has_drawing else "'main'"
     rows = conn.execute(f"""
-        SELECT draw_date, source, n1, n2, n3, n4, n5
+        SELECT draw_date, {drawing}, source, n1, n2, n3, n4, n5
         FROM {table}
         WHERE ball_order = 'drawn' {main_only}
     """).fetchall()
-    orders: dict[str, dict] = {}
-    for date, source, *balls in rows:
-        orders.setdefault(date, {})[source] = [int(b) for b in balls]
+    orders: dict[tuple, dict] = {}
+    for date, drawn_in, source, *balls in rows:
+        orders.setdefault((date, drawn_in), {})[source] = [int(b) for b in balls]
     return orders
 
 
-def load_owner_checks(conn: sqlite3.Connection, game: str) -> dict[str, list[int]]:
-    """The owner's own video checks of main drawings: {date: [drop order]}."""
+def load_owner_checks(conn: sqlite3.Connection, game: str) -> dict[tuple, list[int]]:
+    """The owner's own video checks: {(date, drawing): [drop order]}."""
     rows = conn.execute("""
-        SELECT draw_date, n1, n2, n3, n4, n5
+        SELECT draw_date, drawing, n1, n2, n3, n4, n5
         FROM verify_order
-        WHERE drawing = 'main' AND game = ?
+        WHERE game = ?
     """, (game,)).fetchall()
-    return {r[0]: [int(b) for b in r[1:]] for r in rows}
+    return {(r[0], r[1]): [int(b) for b in r[2:]] for r in rows}
 
 
-def load_videos(conn: sqlite3.Connection, game: str) -> dict[str, str]:
-    """Official YouTube video ID for each main drawing: {date: video_id}. Empty if not fetched yet."""
+def load_videos(conn: sqlite3.Connection, game: str) -> dict[tuple, str]:
+    """Official YouTube video ID for each drawing: {(date, drawing): video_id}. Empty if not fetched yet."""
     exists = conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'draw_videos'").fetchone()
     if not exists:
         return {}
     rows = conn.execute(
-        "SELECT draw_date, video_id FROM draw_videos WHERE game = ? AND drawing = 'main'", (game,)
+        "SELECT draw_date, drawing, video_id FROM draw_videos WHERE game = ?", (game,)
     ).fetchall()
-    return dict(rows)
+    return {(r[0], r[1]): r[2] for r in rows}
 
 
-def load_viewer_reports(conn: sqlite3.Connection, game: str) -> dict[str, list[list[int]]]:
-    """Viewer reports that count, for each main drawing: {date: [drop order, ...]}. Empty if none fetched yet."""
+def load_viewer_reports(conn: sqlite3.Connection, game: str) -> dict[tuple, list[list[int]]]:
+    """Viewer reports that count, for each drawing: {(date, drawing): [drop order, ...]}. Empty if none fetched yet."""
     exists = conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'viewer_reports'").fetchone()
     if not exists:
         return {}
     rows = conn.execute(
-        "SELECT draw_date, n1, n2, n3, n4, n5 FROM viewer_reports WHERE game = ? AND counted = 1", (game,)
+        "SELECT draw_date, drawing, n1, n2, n3, n4, n5 FROM viewer_reports WHERE game = ? AND counted = 1", (game,)
     ).fetchall()
-    reports: dict[str, list[list[int]]] = {}
-    for date, *balls in rows:
-        reports.setdefault(date, []).append([int(b) for b in balls])
+    reports: dict[tuple, list[list[int]]] = {}
+    for date, drawing, *balls in rows:
+        reports.setdefault((date, drawing), []).append([int(b) for b in balls])
     return reports
 
 
@@ -214,18 +225,25 @@ if __name__ == "__main__":
     conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)   # read-only
     built = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     for key, game in GAMES.items():
-        draws = load_draws(conn, game["draws"])
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (game["draws"],)).fetchone():
+            print(f"{key}: no {game['draws']} in lotto.db (its download failed?): keeping the old {key}.json")
+            continue
+        drawings = game.get("drawings", ("main",))
+        draws = load_draws(conn, game["draws"], drawings)
         sources = load_source_orders(conn, game["clean"], game["main_only"])
         checks = load_owner_checks(conn, key)
         videos = load_videos(conn, key)
         viewer = load_viewer_reports(conn, key)
         for row in draws:
-            date = row[0]
-            src = sources.get(date, {})
-            check = checks.get(date)
-            reports = viewer.get(date, [])
+            drawing = row.pop()          # the drawing name goes last, after the added columns
+            k = (row[0], drawing)
+            src = sources.get(k, {})
+            check = checks.get(k)
+            reports = viewer.get(k, [])
             row += [src.get("tx"), src.get("mo"), check, len(reports),
-                    verify_status(src, check, reports), videos.get(date)]
+                    verify_status(src, check, reports), videos.get(k)]
+            if drawings != ("main",):
+                row.append(drawing)      # [19]: 'midday' or 'evening'
         data = {
             "game": key,
             "label": game["label"],
@@ -234,7 +252,7 @@ if __name__ == "__main__":
             "reports_needed": REPORTS_NEEDED,
             "rules": load_rules(conn, game["rules"], game["bonus_max"]),
             "draws": draws,
-            "jackpots": load_jackpots(conn, game["mo_table"], game["mo_date"]),
+            "jackpots": load_jackpots(conn, game["mo_table"], game["mo_date"]) if game["mo_table"] else [],
         }
         path = DATA_DIR / f"{key}.json"
         path.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")

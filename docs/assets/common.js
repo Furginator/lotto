@@ -2,8 +2,9 @@
 "use strict";
 
 const GAMES = {
-  powerball: { label: "Powerball", bonus: "Powerball" },
-  mega_millions: { label: "Mega Millions", bonus: "Mega Ball" },
+  powerball: { label: "Powerball", bonus: "Powerball", channel: "Powerball" },
+  mega_millions: { label: "Mega Millions", bonus: "Mega Ball", channel: "Mega Millions" },
+  fantasy5: { label: "Fantasy 5", bonus: null, channel: "Florida Lottery" },   // Florida: no bonus ball, midday + evening
 };
 const PAGES = [
   ["pairs.html", "Combo finder"],
@@ -43,11 +44,13 @@ async function loadGame(key) {
     date: r[0], whites: r.slice(1, 6), bonus: r[6],
     drop: r[7] == null ? null : r.slice(7, 12), from: r[12],
     tx: r[13], mo: r[14], check: r[15], reports: r[16], status: r[17], video: r[18],
+    drawing: r[19] || null,   // Fantasy 5: 'midday' or 'evening'; other games have one drawing a day
   }));
   d.jackpots = d.jackpots.map(j => ({ date: j[0], jackpot: j[1], won: j[2], mo: j[3] }));
   d.current = d.rules[d.rules.length - 1];
   d.maxWhite = Math.max(...d.rules.map(r => r.white_max));
   d.maxBonus = Math.max(...d.rules.map(r => r.bonus_max));
+  d.hasBonus = d.maxBonus > 0;
   _cache[key] = d;
   return d;
 }
@@ -60,6 +63,16 @@ function inRule(draw, rule) {
 }
 function periodName(r) {
   return `${r.start.slice(0, 4)}–${r.end ? r.end.slice(0, 4) : "now"}`;
+}
+// a drawing's name and link: Fantasy 5 has two drawings on most days
+const drawingName = dr => dr.drawing ? dr.drawing[0].toUpperCase() + dr.drawing.slice(1) : "";
+const drawWhen = dr => fmtDate(dr.date) + (dr.drawing ? ` · ${drawingName(dr)}` : "");
+function replayHref(game, dr, extra = "") {
+  return `drawing.html?game=${game}&date=${dr.date}${dr.drawing ? `&drawing=${dr.drawing}` : ""}${extra}`;
+}
+// Combo finder link with a drawing's numbers locked in
+function comboHref(game, dr) {
+  return `pairs.html?game=${game}&lock=${[...dr.whites].sort((a, b) => a - b).join(",")}${dr.bonus != null ? `&lockb=${dr.bonus}` : ""}`;
 }
 function comb(n, k) {
   let c = 1;
@@ -96,6 +109,7 @@ function ballsHtml(draw, opts = {}) {
   const bonusHit = opts.bonusHit ? " hit" : "";
   const game = opts.game || currentGame();
   const tint = game === "mega_millions" ? "mm" : "pb";   // red Powerball, gold Mega Ball
+  if (draw.bonus == null) return `<span class="balls">${whites}</span>`;   // Fantasy 5: no bonus ball
   const title = GAMES[game].bonus;
   return `<span class="balls">${whites}<span class="ball bonus ${tint}${size}${bonusHit}" title="${title}">${draw.bonus}</span></span>`;
 }
@@ -122,6 +136,7 @@ function statusBadge(draw) {
 }
 function videoLink(game, date, videoId) {
   if (videoId) return `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+  if (game === "fantasy5") return "https://www.youtube.com/@floridalottery/videos";
   return game === "powerball"
     ? `https://www.powerball.com/draw-result?gc=powerball&date=${date}`
     : "https://www.megamillions.com/Winning-Numbers/Previous-Drawings.aspx";
@@ -150,10 +165,10 @@ function reporterId() {
   }
   return id;
 }
-function reportUrl(game, date, order) {
+function reportUrl(game, date, order, drawing) {
   const f = REPORT_FORM.fields;
   const params = new URLSearchParams({ usp: "pp_url" });
-  params.set(f.game, game);
+  params.set(f.game, drawing ? `${game} ${drawing}` : game);   // e.g. "fantasy5 midday"
   params.set(f.date, date);
   params.set(f.order, order.join(" "));
   params.set(f.reporter, reporterId());

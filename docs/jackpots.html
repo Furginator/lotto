@@ -17,13 +17,17 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css?v=202612162345">
+<link rel="stylesheet" href="assets/site.css?v=202612170247">
 </head>
 <body>
 <main>
   <h1>Jackpots</h1>
   <p class="sub">The advertised jackpot for every drawing. Each time a game added balls, the odds got longer,
     jackpots rolled over more often, and they grew bigger.</p>
+  <div class="card" id="noJackpots" hidden>
+    <p class="muted" id="noJackpotsText"></p>
+  </div>
+  <div id="jpBody">
   <div class="card">
     <div id="chart"></div>
     <p class="muted small" id="note"></p>
@@ -36,8 +40,9 @@
       Missouri records start in 1998 for Powerball and 2010 for Mega Millions, so earlier periods have no jackpot figures.</p>
   </div>
   <div class="card"><h2>Biggest jackpots won</h2><div class="scroll" id="top"></div></div>
+  </div>
 </main>
-<script src="assets/common.js?v=202612162345"></script>
+<script src="assets/common.js?v=202612170247"></script>
 <script>
 "use strict";
 let game = frame("jackpots.html", g => { game = g; setup(); });
@@ -46,6 +51,15 @@ let d;
 async function setup() {
   d = await loadGame(game);
   const jp = d.jackpots.filter(j => j.jackpot != null);
+  // Fantasy 5: the top prize is a pool shared by that drawing's winners, and Florida's file has no prize amounts
+  document.getElementById("noJackpots").hidden = jp.length > 0;
+  document.getElementById("jpBody").hidden = !jp.length;
+  if (!jp.length) {
+    document.getElementById("noJackpotsText").textContent = `${d.label} has no advertised jackpot to chart: its top prize is a ` +
+      `pool shared by that drawing's winners, and the ${GAMES[game].channel}'s history file lists numbers only. ` +
+      `Switch to Powerball or Mega Millions above to see theirs.`;
+    return;
+  }
   document.getElementById("note").textContent =
     `${d.label} jackpots from Missouri Lottery records, ${fmtDate(jp[0].date)} to ${fmtDate(jp[jp.length - 1].date)}. ` +
     `Shaded bands are rule periods. Hover for details.`;

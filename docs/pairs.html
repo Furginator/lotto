@@ -17,7 +17,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css?v=202612162345">
+<link rel="stylesheet" href="assets/site.css?v=202612170247">
 <style>
   #heat svg { width: 100%; max-width: 760px; height: auto; display: block; }
   #heat svg, #key svg { background: #000; border-radius: 10px; }   /* black in both themes */
@@ -36,9 +36,9 @@
 <body>
 <main>
   <h1>Combo finder</h1>
-  <p class="sub">Lock in one to five white balls, and the <span id="subBonus">Powerball</span> if you like, and see every drawing they came up
-    in together. The map shows what came up alongside them; tap a dot to lock it in too. Lock in a whole ticket (five balls and
-    the <span class="bonusWord">Powerball</span>) to see how it would have done in every past drawing: each prize level it hit,
+  <p class="sub">Lock in one to five white balls<span class="ifBonus">, and the <span id="subBonus">Powerball</span> if you like,</span> and see every drawing they came up
+    in together. The map shows what came up alongside them; tap a dot to lock it in too. Lock in a whole ticket (five balls<span class="ifBonus"> and
+    the <span class="bonusWord">Powerball</span></span>) to see how it would have done in every past drawing: each prize level it hit,
     its closest calls, and how its numbers add up next to real drawings.</p>
 
   <div class="controls">
@@ -80,7 +80,7 @@
 
 
 </main>
-<script src="assets/common.js?v=202612162345"></script>
+<script src="assets/common.js?v=202612170247"></script>
 <script>
 "use strict";
 let game = frame("pairs.html", g => { game = g; setup(); });
@@ -99,18 +99,24 @@ async function setup() {
   document.querySelectorAll(".lock").forEach(sel => sel.innerHTML = none + opts);
   document.getElementById("lockB").innerHTML = none +
     Array.from({ length: d.maxBonus }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("");
+  // games without a bonus ball (Fantasy 5): hide everything about it
+  document.querySelectorAll(".ifBonus").forEach(x => x.hidden = !d.hasBonus);
+  document.getElementById("lockBWrap").hidden = !d.hasBonus;
+  document.querySelector('#mapMode option[value="bonus"]').hidden = !d.hasBonus;
+  document.getElementById("mapMode").parentElement.hidden = !d.hasBonus;   // only one map without a bonus ball
   document.getElementById("bonusName").textContent = d.bonus;
   document.getElementById("subBonus").textContent = d.bonus;
   document.querySelectorAll(".bonusWord").forEach(x => x.textContent = d.bonus);
   document.getElementById("err").textContent = "";
   document.getElementById("typed").value = "";
-  document.getElementById("typed").placeholder = `e.g. 3 16 28 44 61 ${Math.min(24, d.current.bonus_max)}`;
+  document.getElementById("typed").placeholder = d.hasBonus ? `e.g. 3 16 28 44 61 ${Math.min(24, d.current.bonus_max)}`
+    : `e.g. ${[3, 9, 16, 22, 31].filter(n => n <= d.current.white_max).join(" ")}`;
   document.querySelector('#mapMode option[value="bonus"]').textContent = `White balls + ${d.bonus}`;
-  document.getElementById("mapMode").value = q.get("map") === "bonus" ? "bonus" : "pairs";
+  document.getElementById("mapMode").value = q.get("map") === "bonus" && d.hasBonus ? "bonus" : "pairs";
   let locks = (q.get("lock") || "").split(",").map(Number).filter(n => n >= 1 && n <= d.maxWhite);
   if (!locks.length && q.get("a") && q.get("b")) locks = [+q.get("a"), +q.get("b")];   // older pair links
   document.querySelectorAll(".lock").forEach((sel, i) => sel.value = locks[i] || "");
-  document.getElementById("lockB").value = Number(q.get("lockb")) || "";
+  document.getElementById("lockB").value = d.hasBonus ? Number(q.get("lockb")) || "" : "";
   render();
 }
 
@@ -234,8 +240,8 @@ function setCard(draws, label, { locks, lockB }) {
   const rows = [...both].reverse().slice(0, 100).map(dr => {
     const note = !dr.drop ? "sorted" : k === 0 ? "" :
       `out ${spots(dr).map(ordinal).join(", ").replace(/, ([^,]*)$/, " & $1")}${k >= 2 && inRow(dr) ? (k === 2 ? " · back to back" : " · in a row") : ""}`;
-    return `<tr><td>${fmtDate(dr.date)}</td>
-      <td style="text-align:left"><a href="drawing.html?game=${game}&date=${dr.date}">${ballsHtml(dr, { hits, small: true, bonusHit: lockB && dr.bonus === lockB })}</a></td>
+    return `<tr><td>${drawWhen(dr)}</td>
+      <td style="text-align:left"><a href="${replayHref(game, dr)}">${ballsHtml(dr, { hits, small: true, bonusHit: lockB && dr.bonus === lockB })}</a></td>
       <td class="small">${note}</td></tr>`;
   }).join("");
   const tint = game === "mega_millions" ? "mm" : "pb";
@@ -540,21 +546,24 @@ function drawKey(lo, hi, mode) {
 
 // ---------- a whole ticket: how it would have done ----------
 const TIERS = [[5, 1], [5, 0], [4, 1], [4, 0], [3, 1], [3, 0], [2, 1], [1, 1], [0, 1]];
-const tierName = (w, b) => b ? `${w} + ${d.bonus}` : `${w} white`;
+const TIERS_NO_BONUS = [[5, 0], [4, 0], [3, 0], [2, 0]];   // Fantasy 5: 2 of 5 wins a free ticket
+const tierName = (w, b) => b ? `${w} + ${d.bonus}` : d.hasBonus ? `${w} white` : `${w} of 5`;
+const isPrize = (w, b) => d.hasBonus ? w >= 3 || b : w >= 2;
+const isClose = (w, b) => w >= 3 || (b && w >= 2);
 
 function ticketCard({ locks, lockB }) {
   const out = document.getElementById("ticket");
   if (locks.length < 5) { out.innerHTML = ""; return; }
-  if (!lockB) {
+  if (!lockB && d.hasBonus) {
     out.innerHTML = `<div class="card"><p class="muted">Add the ${d.bonus} to check this ticket against every prize level.</p></div>`;
     return;
   }
-  const t = { whites: [...locks].sort((a, b) => a - b), bonus: lockB };
+  const t = { whites: [...locks].sort((a, b) => a - b), bonus: d.hasBonus ? lockB : null };
   const mine = new Set(t.whites);
   const counts = {}, countsNow = {}, hits = [];
   for (const dr of d.draws) {
-    const w = dr.whites.filter(n => mine.has(n)).length, b = dr.bonus === t.bonus ? 1 : 0;
-    if (!(w >= 3 || b)) continue;
+    const w = dr.whites.filter(n => mine.has(n)).length, b = t.bonus != null && dr.bonus === t.bonus ? 1 : 0;
+    if (!isPrize(w, b)) continue;
     const key = `${w}-${b}`;
     counts[key] = (counts[key] || 0) + 1;
     if (inRule(dr, d.current)) countsNow[key] = (countsNow[key] || 0) + 1;
@@ -562,11 +571,11 @@ function ticketCard({ locks, lockB }) {
   }
   hits.sort((x, y) => (y.w * 2 + y.b) - (x.w * 2 + x.b) || (y.dr.date > x.dr.date ? 1 : -1));
   const best = hits[0];
-  const tierRows = TIERS.map(([w, b]) => { const k = `${w}-${b}`;
+  const tierRows = (d.hasBonus ? TIERS : TIERS_NO_BONUS).map(([w, b]) => { const k = `${w}-${b}`;
     return `<tr><td>${tierName(w, b)}</td><td>${fmt(counts[k] || 0)}</td><td>${fmt(countsNow[k] || 0)}</td></tr>`; }).join("");
-  const list = hits.filter(h => h.w >= 3 || (h.b && h.w >= 2)).slice(0, 60).map(h => `
-    <tr><td>${fmtDate(h.dr.date)}</td>
-      <td style="text-align:left"><a href="drawing.html?game=${game}&date=${h.dr.date}">${ballsHtml(h.dr, { hits: mine, bonusHit: h.b, small: true, sorted: true })}</a></td>
+  const list = hits.filter(h => isClose(h.w, h.b)).slice(0, 60).map(h => `
+    <tr><td>${drawWhen(h.dr)}</td>
+      <td style="text-align:left"><a href="${replayHref(game, h.dr)}">${ballsHtml(h.dr, { hits: mine, bonusHit: h.b, small: true, sorted: true })}</a></td>
       <td>${tierName(h.w, h.b)}</td></tr>`).join("");
   const sum = t.whites.reduce((a, b) => a + b, 0);
   out.innerHTML = `
@@ -574,7 +583,7 @@ function ticketCard({ locks, lockB }) {
       <h2>Your ticket ${ballsHtml({ whites: t.whites, bonus: t.bonus, drop: null }, { small: true })}</h2>
       <p class="muted small">Checked against all ${fmt(d.draws.length)} ${d.label} drawings,
         ${fmtDate(d.draws[0].date)} to ${fmtDate(d.draws[d.draws.length - 1].date)}.
-        ${best ? `Best result: <b>${tierName(best.w, best.b)}</b> on ${fmtDate(best.dr.date)}.` : "It never matched a prize level."}
+        ${best ? `Best result: <b>${tierName(best.w, best.b)}</b> on ${drawWhen(best.dr)}.` : "It never matched a prize level."}
         Older drawings used different rules, so a ticket only counts where its numbers existed.</p>
       <div class="scroll"><table>
         <thead><tr><th>Matched</th><th>All drawings</th><th>Since ${d.current.start.slice(0, 4)} (current rules)</th></tr></thead>
@@ -582,7 +591,7 @@ function ticketCard({ locks, lockB }) {
     </div>
     <div class="card">
       <h2>Closest calls</h2>
-      <p class="muted small">Drawings where it matched 3 or more white balls, or 2 plus the ${d.bonus}. Matches are highlighted.</p>
+      <p class="muted small">Drawings where it matched 3 or more ${d.hasBonus ? `white balls, or 2 plus the ${d.bonus}` : "numbers"}. Matches are highlighted.</p>
       ${list ? `<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th style="text-align:left">Drawing</th><th>Matched</th></tr></thead><tbody>${list}</tbody></table></div>`
              : `<p class="muted">None yet.</p>`}
     </div>
@@ -633,13 +642,16 @@ function lockTicket(whites, bonus) {
   document.getElementById("lockB").value = bonus || "";
   document.getElementById("err").textContent = "";
   render();
-  document.getElementById(whites.length === 5 && bonus ? "ticket" : "pair").scrollIntoView({ behavior: "smooth" });
+  document.getElementById(whites.length === 5 && (bonus || !d.hasBonus) ? "ticket" : "pair").scrollIntoView({ behavior: "smooth" });
 }
 function lockTyped() {
   const r = d.current, err = document.getElementById("err");
   const nums = (document.getElementById("typed").value.match(/\d+/g) || []).map(Number);
-  if (!nums.length) { err.textContent = "Type one to five white balls, and the " + d.bonus + " as a sixth number if you like."; return; }
-  if (nums.length > 6) { err.textContent = `That's ${nums.length} numbers. A ticket is five white balls and the ${d.bonus}.`; return; }
+  if (!nums.length) { err.textContent = d.hasBonus ? `Type one to five white balls, and the ${d.bonus} as a sixth number if you like.`
+    : "Type one to five numbers."; return; }
+  if (nums.length > (d.hasBonus ? 6 : 5)) { err.textContent = d.hasBonus
+    ? `That's ${nums.length} numbers. A ticket is five white balls and the ${d.bonus}.`
+    : `That's ${nums.length} numbers. A ${d.label} ticket is five numbers.`; return; }
   const whites = nums.slice(0, 5), bonus = nums.length === 6 ? nums[5] : 0;
   if (whites.some(n => n < 1 || n > r.white_max)) { err.textContent = `White balls go from 1 to ${r.white_max}.`; return; }
   if (new Set(whites).size !== whites.length) { err.textContent = "The white balls must all be different."; return; }
@@ -729,7 +741,7 @@ document.getElementById("typed").addEventListener("keydown", e => { if (e.key ==
 document.getElementById("rand").addEventListener("click", () => {
   const r = d.current, pool = Array.from({ length: r.white_max }, (_, i) => i + 1);
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  lockTicket(pool.slice(0, 5).sort((a, b) => a - b), 1 + Math.floor(Math.random() * r.bonus_max));
+  lockTicket(pool.slice(0, 5).sort((a, b) => a - b), d.hasBonus ? 1 + Math.floor(Math.random() * r.bonus_max) : 0);
 });
 document.getElementById("last").addEventListener("click", () => {
   const last = d.draws[d.draws.length - 1];

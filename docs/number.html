@@ -17,7 +17,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css?v=202612162345">
+<link rel="stylesheet" href="assets/site.css?v=202612170247">
 </head>
 <body>
 <main>
@@ -33,7 +33,7 @@
   </div>
   <div id="out"></div>
 </main>
-<script src="assets/common.js?v=202612162345"></script>
+<script src="assets/common.js?v=202612170247"></script>
 <script>
 "use strict";
 let game = frame("number.html", g => { game = g; setup(); });
@@ -42,6 +42,8 @@ let d, kind = new URLSearchParams(location.search).get("kind") === "bonus" ? "bo
 async function setup() {
   d = await loadGame(game);
   document.getElementById("bonusBtn").textContent = d.bonus;
+  document.getElementById("kindSeg").hidden = !d.hasBonus;   // Fantasy 5: one kind of ball
+  if (!d.hasBonus) kind = "white";
   document.querySelectorAll("#kindSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.kind === kind));
   const max = kind === "white" ? d.maxWhite : d.maxBonus;
   const sel = document.getElementById("num");
@@ -50,6 +52,8 @@ async function setup() {
   sel.value = Math.min(want, max);
   render();
 }
+
+const ranges = r => r.bonus_max ? `1–${r.white_max} / 1–${r.bonus_max}` : `1–${r.white_max}`;
 
 function render() {
   const n = Number(document.getElementById("num").value);
@@ -79,9 +83,9 @@ function render() {
   const rows = d.rules.map(r => {
     const draws = d.draws.filter(dr => inRule(dr, r));
     if (!draws.length) return "";
-    if (n > maxOf(r)) return `<tr><td>${periodName(r)}</td><td>1–${r.white_max} / 1–${r.bonus_max}</td><td>${fmt(draws.length)}</td><td colspan="3" class="muted">not in the machine</td></tr>`;
+    if (n > maxOf(r)) return `<tr><td>${periodName(r)}</td><td>${ranges(r)}</td><td>${fmt(draws.length)}</td><td colspan="3" class="muted">not in the machine</td></tr>`;
     const seen = draws.filter(has).length, fair = draws.length * perDraw(r);
-    return `<tr><td>${periodName(r)}</td><td>1–${r.white_max} / 1–${r.bonus_max}</td><td>${fmt(draws.length)}</td>
+    return `<tr><td>${periodName(r)}</td><td>${ranges(r)}</td><td>${fmt(draws.length)}</td>
       <td>${fmt(seen)}</td><td>${fair.toFixed(1)}</td><td>${(seen / fair).toFixed(2)}×</td></tr>`;
   }).join("");
 
@@ -99,7 +103,7 @@ function render() {
   }
 
   const recent = appearances.slice(-8).reverse().map(dr =>
-    `<tr><td>${fmtDate(dr.date)}</td><td style="text-align:left">${ballsHtml(dr, { small: true,
+    `<tr><td>${drawWhen(dr)}</td><td style="text-align:left">${ballsHtml(dr, { small: true,
       hits: isWhite ? new Set([n]) : new Set(), bonusHit: !isWhite })} ${orderTag(dr)}</td></tr>`).join("");
 
   document.getElementById("out").innerHTML = `
@@ -114,7 +118,7 @@ function render() {
       <h2>By rule period</h2>
       <p class="muted small">The games changed how many balls are in the machine several times. "Fair share" is how often
         the number would come up if every ball had the same chance in that period.</p>
-      <div class="scroll"><table><thead><tr><th>Period</th><th>White / ${esc(d.bonus)}</th><th>Drawings</th>
+      <div class="scroll"><table><thead><tr><th>Period</th><th>${d.hasBonus ? `White / ${esc(d.bonus)}` : "Balls"}</th><th>Drawings</th>
         <th>Times drawn</th><th>Fair share</th><th>Ratio</th></tr></thead><tbody>${rows}</tbody></table></div>
     </div>
     ${isWhite ? `<div class="card"><h2>Where it falls in the drop order</h2>

@@ -10,15 +10,18 @@ DROP VIEW IF EXISTS viewer_reports;
 
 CREATE VIEW viewer_reports AS
 WITH draws AS (
-    SELECT 'powerball' AS game, draw_date, s1, s2, s3, s4, s5
+    SELECT 'powerball' AS game, drawing, draw_date, s1, s2, s3, s4, s5
     FROM pb_draws WHERE drawing = 'main'
     UNION ALL
-    SELECT 'mega_millions', draw_date, s1, s2, s3, s4, s5
+    SELECT 'mega_millions', drawing, draw_date, s1, s2, s3, s4, s5
     FROM mm_draws WHERE drawing = 'main'
+    UNION ALL
+    SELECT 'fantasy5', drawing, draw_date, s1, s2, s3, s4, s5   -- 'midday' or 'evening'
+    FROM ff_draws
 ),
 checked AS (
     SELECT
-        r.submitted, r.game, r.draw_date, r.reporter,
+        r.submitted, r.game, r.drawing, r.draw_date, r.reporter,
         r.n1, r.n2, r.n3, r.n4, r.n5,
         CASE
             WHEN r.problem IS NOT NULL THEN r.problem
@@ -33,19 +36,19 @@ checked AS (
         END AS issue
     FROM cln_viewer_reports AS r
     LEFT JOIN draws AS d
-        ON d.game = r.game AND d.draw_date = r.draw_date
+        ON d.game = r.game AND d.drawing = r.drawing AND d.draw_date = r.draw_date
 ),
 ranked AS (
     SELECT
         *,
         ROW_NUMBER() OVER (
-            PARTITION BY game, draw_date, reporter, issue IS NULL
+            PARTITION BY game, drawing, draw_date, reporter, issue IS NULL
             ORDER BY submitted DESC
         ) AS pick
     FROM checked
 )
 SELECT
-    submitted, game, draw_date, reporter, n1, n2, n3, n4, n5,
+    submitted, game, drawing, draw_date, reporter, n1, n2, n3, n4, n5,
     CASE WHEN issue IS NULL AND pick > 1 THEN 'repeat from same reporter' ELSE issue END AS issue,
     CASE WHEN issue IS NULL AND pick = 1 THEN 1 ELSE 0 END AS counted
 FROM ranked;
