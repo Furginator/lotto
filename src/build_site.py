@@ -211,10 +211,14 @@ def stamp_versions(version: str) -> int:
     """
     count = 0
     for page in SITE_DIR.glob("*.html"):
-        text = page.read_text(encoding="utf-8")
+        # newline="": keep each file's own line endings, so a Linux run (the nightly Action) and a
+        # Windows run (the rig) don't flip every line of every page back and forth
+        with open(page, encoding="utf-8", newline="") as f:
+            text = f.read()
         new = ASSET_LINK.sub(rf'\1?v={version}"', text)
         if new != text:
-            page.write_text(new, encoding="utf-8")
+            with open(page, "w", encoding="utf-8", newline="") as f:
+                f.write(new)
             count += 1
     return count
 
