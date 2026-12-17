@@ -1,6 +1,7 @@
 # data pipeline and statistics
 pandas
 openpyxl
+pypdf          # Florida Fantasy 5 history comes as a PDF
 numpy
 scipy
 

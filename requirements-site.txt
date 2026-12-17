@@ -2,3 +2,4 @@
 # The full research setup is in requirements.txt.
 pandas
 openpyxl
+pypdf

@@ -1,5 +1,5 @@
-# Nightly site update: rebuild lotto.db from the official sources, pull new
-# drawing videos and viewer reports, rebuild the website data, and push it
+# Nightly site update: rebuild lotto.db from the official sources (and Florida's
+# Fantasy 5 history), pull new drawing videos and viewer reports, rebuild the website data, and push it
 # when something changed. Also runs on demand from the Actions tab.
 # Robert Furuglyas 2026-12-15
 # In loving memory of Patricia Furuglyas
@@ -39,6 +39,10 @@ jobs:
       - name: Build lotto.db from the official sources
         run: python src/ingest.py
 
+      - name: Florida Fantasy 5 drawings
+        continue-on-error: true      # a Florida problem must never hold back Powerball and Mega Millions
+        run: python src/fetch_fantasy5.py
+
       - name: Official drawing videos
         if: env.YOUTUBE_API_KEY != ''
         run: python src/fetch_videos.py
@@ -65,7 +69,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs
+          git add docs data/videos      # data/videos: the Fantasy 5 video archive (see fetch_videos.py)
           git commit -m "Site update: new drawings, videos, reports or visits"
           git pull --rebase
           git push
