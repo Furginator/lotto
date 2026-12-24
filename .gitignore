@@ -17,3 +17,6 @@ runs/
 .vscode/
 *.sqbpro
 Thumbs.db
+
+# Local experiments (Markov forecasters, chaos game tries, ...): never pushed to GitHub
+sandbox/
