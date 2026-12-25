@@ -134,7 +134,7 @@ def musl_row(report: dict) -> dict:
         raise ValueError(f"{report.get('drawDate')}: MUSL report didn't have five balls in drawn order")
     return dict(draw_date=report["drawDate"], **{f"d{i + 1}": int(n["value"]) for i, n in enumerate(whites)},
                 star_ball=one("star-ball"), all_star_bonus=one("all-star-bonus"),
-                jackpot=gp.get("advertized", ""), cash_value=gp.get("cash", ""),
+                jackpot=gp.get("annuity", ""), cash_value=gp.get("cash", ""),
                 next_date=(report.get("nextDrawing") or {}).get("drawDate", ""))
 
 
